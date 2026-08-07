@@ -1,0 +1,1 @@
+first version of a Gielz inspired Anker Solix Max AC charging solution, utilizing 2 anker units in parallel
