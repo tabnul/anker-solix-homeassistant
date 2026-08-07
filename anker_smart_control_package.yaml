@@ -1,0 +1,351 @@
+# ─────────────────────────────────────────────────────────────
+# Anker Smart Control Package
+# Place in packages/anker_smart_control.yaml
+# Add to configuration.yaml:
+#   homeassistant:
+#     packages:
+#       anker_smart_control: !include packages/anker_smart_control.yaml
+# ─────────────────────────────────────────────────────────────
+
+input_select:
+  anker_operation_mode:
+    name: Anker - Operation Mode
+    options:
+      - Standby
+      - Smart Matching
+      - Smart Discharge Only
+      - Smart Charge Only
+      - Quick Charge
+      - Quick Discharge
+      - Manual
+
+  anker_discharge_lead:
+    name: Anker - Discharge lead battery
+    options:
+      - "1"
+      - "2"
+
+  anker_charge_lead:
+    name: Anker - Charge lead battery
+    options:
+      - "1"
+      - "2"
+
+input_number:
+  # ── Smart Matching thresholds ──
+  anker_setting_start_discharging_at:
+    name: Anker - Start discharging at (W)
+    min: 0
+    max: 1000
+    step: 10
+    unit_of_measurement: W
+    icon: "mdi:lightning-bolt"
+    mode: box
+
+  anker_setting_start_charging_at:
+    name: Anker - Start charging at (W)
+    min: -1000
+    max: 0
+    step: 10
+    unit_of_measurement: W
+    icon: "mdi:lightning-bolt"
+    mode: box
+
+  anker_setting_discharge_buffer:
+    name: Anker - Discharge buffer (W)
+    min: 0
+    max: 200
+    step: 5
+    unit_of_measurement: W
+    icon: "mdi:buffer"
+    mode: box
+
+  anker_setting_charge_buffer:
+    name: Anker - Charge buffer (W)
+    min: 0
+    max: 200
+    step: 5
+    unit_of_measurement: W
+    icon: "mdi:buffer"
+    mode: box
+
+  # ── SOC limits ──
+  anker_setting_min_soc:
+    name: Anker - Minimum SOC (%)
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    icon: "mdi:battery-low"
+    mode: box
+
+  anker_setting_max_soc:
+    name: Anker - Maximum SOC (%)
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    icon: "mdi:battery-high"
+    mode: box
+
+  anker_setting_soc_hysteresis:
+    name: Anker - SOC hysteresis (%)
+    min: 0
+    max: 30
+    step: 1
+    unit_of_measurement: "%"
+    icon: "mdi:swap-horizontal"
+    mode: box
+
+  # ── Quick Charge power per battery ──
+  anker_setting_quick_charge_power_1:
+    name: Anker 1 - Quick charge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-charging"
+    mode: box
+
+  anker_setting_quick_charge_power_2:
+    name: Anker 2 - Quick charge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-charging"
+    mode: box
+
+  # ── Quick Discharge power per battery ──
+  anker_setting_quick_discharge_power_1:
+    name: Anker 1 - Quick discharge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-arrow-down"
+    mode: box
+
+  anker_setting_quick_discharge_power_2:
+    name: Anker 2 - Quick discharge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-arrow-down"
+    mode: box
+
+  # ── Smart discharge power per battery ──
+  anker_setting_smart_discharge_power_1:
+    name: Anker 1 - Smart discharge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-arrow-down-outline"
+    mode: box
+
+  anker_setting_smart_discharge_power_2:
+    name: Anker 2 - Smart discharge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-arrow-down-outline"
+    mode: box
+
+  # ── Smart charge power per battery ──
+  anker_setting_smart_charge_power_1:
+    name: Anker 1 - Smart charge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-charging-outline"
+    mode: box
+
+  anker_setting_smart_charge_power_2:
+    name: Anker 2 - Smart charge power (W)
+    min: 0
+    max: 3450
+    step: 50
+    unit_of_measurement: W
+    icon: "mdi:battery-charging-outline"
+    mode: box
+
+# ── Charging mode sensor (used by automation) ──
+template:
+  - sensor:
+      - name: "Anker Charging Mode"
+        unique_id: anker_charging_mode
+        icon: "mdi:battery-sync"
+        state: >
+          {% set discharge = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
+                           + states('sensor.anker_solix_2_battery_discharging_power') | float(0) %}
+          {% set charge = states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                        + states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
+          {% if discharge > 30 %}
+            Discharging
+          {% elif charge > 30 %}
+            Charging
+          {% else %}
+            Standby
+          {% endif %}
+
+      - name: "Anker Solix 1 Power"
+        unique_id: anker_solix_1_power
+        unit_of_measurement: W
+        state_class: measurement
+        device_class: power
+        icon: "mdi:battery"
+        state: >
+          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
+             - states('sensor.anker_solix_1_battery_charging_power') | float(0) }}
+
+      - name: "Anker Solix 2 Power"
+        unique_id: anker_solix_2_power
+        unit_of_measurement: W
+        state_class: measurement
+        device_class: power
+        icon: "mdi:battery"
+        state: >
+          {{ states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+             - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+
+      - name: "Anker Total Power"
+        unique_id: anker_total_power
+        unit_of_measurement: W
+        state_class: measurement
+        device_class: power
+        icon: "mdi:battery"
+        state: >
+          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
+             - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+             + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+             - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+
+      - name: "Anker Total Discharging Power"
+        unique_id: anker_total_discharging_power
+        unit_of_measurement: W
+        state_class: measurement
+        device_class: power
+        icon: "mdi:battery-arrow-down"
+        state: >
+          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
+             + states('sensor.anker_solix_2_battery_discharging_power') | float(0) }}
+
+      - name: "Anker Total Charging Power"
+        unique_id: anker_total_charging_power
+        unit_of_measurement: W
+        state_class: measurement
+        device_class: power
+        icon: "mdi:battery-charging"
+        state: >
+          {{ states('sensor.anker_solix_1_battery_charging_power') | float(0)
+             + states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+
+      # ── Energy indication sensors ──
+      - name: "Anker Indication Available Energy"
+        unique_id: anker_indication_available_energy
+        unit_of_measurement: "kWh"
+        device_class: energy
+        icon: "mdi:lightning-bolt-circle"
+        state: >
+          {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+          {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+          {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
+          {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
+          {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
+          {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+          {% set eff = 0.95 %}
+          {% set usable1 = [([soc1, max_soc] | min) - min_soc, 0] | max %}
+          {% set usable2 = [([soc2, max_soc] | min) - min_soc, 0] | max %}
+          {{ ((usable1 / 100 * cap1 + usable2 / 100 * cap2) * eff) | round(2) }}
+        attributes:
+          available_without_loss: >
+            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+            {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
+            {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
+            {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
+            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+            {% set usable1 = [([soc1, max_soc] | min) - min_soc, 0] | max %}
+            {% set usable2 = [([soc2, max_soc] | min) - min_soc, 0] | max %}
+            {{ (usable1 / 100 * cap1 + usable2 / 100 * cap2) | round(2) }} kWh
+          usable_percentage: >
+            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+            {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
+            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+            {% set avg_soc = (soc1 + soc2) / 2 %}
+            {{ ([([avg_soc, max_soc] | min) - min_soc, 0] | max) | round(1) }} %
+
+      - name: "Anker Indication Required Energy"
+        unique_id: anker_indication_required_energy
+        unit_of_measurement: "kWh"
+        device_class: energy
+        icon: "mdi:lightning-bolt-circle"
+        state: >
+          {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+          {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+          {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
+          {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
+          {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+          {% set eff = 0.95 %}
+          {% set needed1 = [max_soc - [soc1, max_soc] | min, 0] | max %}
+          {% set needed2 = [max_soc - [soc2, max_soc] | min, 0] | max %}
+          {{ ((needed1 / 100 * cap1 + needed2 / 100 * cap2) / eff) | round(2) }}
+        attributes:
+          required_without_loss: >
+            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+            {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
+            {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
+            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+            {% set needed1 = [max_soc - [soc1, max_soc] | min, 0] | max %}
+            {% set needed2 = [max_soc - [soc2, max_soc] | min, 0] | max %}
+            {{ (needed1 / 100 * cap1 + needed2 / 100 * cap2) | round(2) }} kWh
+          required_percentage: >
+            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
+            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
+            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
+            {% set avg_soc = (soc1 + soc2) / 2 %}
+            {{ ([max_soc - [avg_soc, max_soc] | min, 0] | max) | round(1) }} %
+
+      - name: "Anker Indication Remaining Discharge Time"
+        unique_id: anker_indication_remaining_discharge_time
+        icon: "mdi:clock-time-eight-outline"
+        state: >
+          {% set power = states('sensor.anker_total_power') | float(0) %}
+          {% set energy = states('sensor.anker_indication_available_energy') | float(0) %}
+          {% if power > 30 %}
+            {% set discharge_kw = power / 1000 %}
+            {% set hours = energy / discharge_kw %}
+            {% set total_minutes = (hours * 60) | int %}
+            {% set h = total_minutes // 60 %}
+            {% set m = total_minutes % 60 %}
+            {{ h }}h {{ m }}m
+          {% else %}
+            Not Discharging
+          {% endif %}
+
+      - name: "Anker Indication Remaining Charge Time"
+        unique_id: anker_indication_remaining_charge_time
+        icon: "mdi:clock-time-four-outline"
+        state: >
+          {% set power = states('sensor.anker_total_power') | float(0) %}
+          {% set energy = states('sensor.anker_indication_required_energy') | float(0) %}
+          {% if power < -30 %}
+            {% set charge_kw = (power | abs) / 1000 %}
+            {% if charge_kw > 0 and energy > 0 %}
+              {% set hours = energy / charge_kw %}
+              {% set total_minutes = (hours * 60) | int %}
+              {% set h = total_minutes // 60 %}
+              {% set m = total_minutes % 60 %}
+              {{ h }}h {{ m }}m
+            {% else %}
+              Unknown
+            {% endif %}
+          {% else %}
+            Not Charging
+          {% endif %}
