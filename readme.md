@@ -88,17 +88,18 @@ After restarting, all helpers and template sensors will be created. Set the init
 
 ### Entity IDs to change
 
-Two entity IDs in the dashboard and automation need to match your setup:
+Two entity IDs need to match your setup:
 
-**Grid power sensor** — change `sensor.p1_meter_power` to your grid meter entity.
+**Grid power sensor** — replace `sensor.p1_meter_power` with your grid meter entity in both the automation and the dashboard.
 - Must be positive when importing from grid, negative when exporting (solar surplus).
-- Used in: automation (all branches), dashboard (grid chart, control section).
+- In the automation: search and replace all occurrences of `sensor.p1_meter_power`.
+- In the dashboard: search and replace all occurrences of `sensor.p1_meter_power`.
 
-**Solar power sensor** — change `sensor.goodwe_pv_power` to your solar inverter entity.
-- Used in: dashboard (solar vs battery chart only).
-- Remove the solar chart entirely from the dashboard if you have no solar.
+**Solar power sensor** — replace `sensor.goodwe_pv_power` with your solar inverter entity in the dashboard only.
+- Used in the solar vs battery chart only.
+- Remove the solar chart entirely from the dashboard if you have no solar sensor.
 
-Search for `# ← CHANGE` in both files to find all places that need updating.
+Search for `sensor.p1_meter_power` in both files to find all places that need updating. The dashboard also has `# ← CHANGE` comments to mark these locations.
 
 ### Battery entity IDs
 
@@ -180,7 +181,6 @@ triggers:
 |---|---|---|
 | DSMR5 | Every 1 second | `/5` or `/10` |
 | DSMR4 | Every 10 seconds | `/20` |
-
 
 Setting the interval faster than your P1 update frequency does not improve accuracy — the automation will just read the same stale value multiple times per cycle. Setting it slower than your P1 update frequency means you may miss brief load spikes but reduces unnecessary writes to the battery.
 
