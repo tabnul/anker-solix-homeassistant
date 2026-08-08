@@ -349,3 +349,43 @@ template:
           {% else %}
             Not Charging
           {% endif %}
+
+# ── Modbus sensors ──
+# Update host IP addresses to match your Anker devices
+# Enable Modbus TCP in the Anker app under Third-Party Control
+modbus:
+  - name: anker_solix_1_extra
+    type: tcp
+    host: 10.100.4.50  # ← CHANGE to your Solix 1 IP
+    port: 502
+    sensors:
+      - name: "Anker Solix 1 - main battery temperature"
+        unique_id: anker_solix_1_main_battery_temp
+        slave: 1
+        address: 10156
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        scan_interval: 60
+
+  - name: anker_solix_2_extra
+    type: tcp
+    host: 10.100.4.49  # ← CHANGE to your Solix 2 IP
+    port: 502
+    sensors:
+      - name: "Anker Solix 2 - main battery temperature"
+        unique_id: anker_solix_2_main_battery_temp
+        slave: 1
+        address: 10156
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state_class: measurement
+        scan_interval: 60

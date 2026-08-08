@@ -86,6 +86,24 @@ After restarting, all helpers and template sensors will be created. Set the init
 
 ## Configuration
 
+### Modbus configuration
+
+The package includes Modbus TCP sensors for battery temperature, which the official Anker integration does not expose. Update the IP addresses in `anker_smart_control_package.yaml` to match your devices:
+
+```yaml
+modbus:
+  - name: anker_solix_1_extra
+    host: 10.100.4.50  # ← your Solix 1 IP address
+  - name: anker_solix_2_extra
+    host: 10.100.4.49  # ← your Solix 2 IP address
+```
+
+Find your device IP addresses in the Anker app or your router's DHCP table.
+
+**Modbus TCP must be enabled** in the Anker app under your device settings → Third-Party Control before these sensors will work.
+
+The temperature sensors poll every 60 seconds (register 10156, slave 1).
+
 ### Entity IDs to change
 
 Two entity IDs need to match your setup:
