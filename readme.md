@@ -180,8 +180,7 @@ triggers:
 |---|---|---|
 | DSMR5 | Every 1 second | `/5` or `/10` |
 | DSMR4 | Every 10 seconds | `/20` |
-| HomeWizard P1 (10s polling) | Every 10 seconds | `/20` |
-| Slow/cloud-based meters | Every 30+ seconds | `/30` or `/60` |
+
 
 Setting the interval faster than your P1 update frequency does not improve accuracy — the automation will just read the same stale value multiple times per cycle. Setting it slower than your P1 update frequency means you may miss brief load spikes but reduces unnecessary writes to the battery.
 
