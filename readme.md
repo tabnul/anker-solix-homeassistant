@@ -80,7 +80,7 @@ In Home Assistant go to your dashboard → **Edit → ⋮ → Raw configuration 
 
 ### 6. Restart Home Assistant
 
-After restarting, all helpers and template sensors will be created. Set the initial helper values as described in [HELPERS.md](HELPERS.md).
+After restarting, all helpers and template sensors will be created. Set the initial helper values as described in the Helper Reference section below.
 
 ---
 
@@ -223,7 +223,7 @@ trace:
 
 ## Recommended initial values
 
-See [HELPERS.md](HELPERS.md) for the full helper reference. Quick start values:
+See the Helper Reference section below for full documentation. Quick start values:
 
 | Setting | Value |
 |---|---|
