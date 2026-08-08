@@ -139,7 +139,7 @@ actions:
           - condition: template
             value_template: >
               {{ states('number.anker_solix_1_target_grid_power') | int(0) == 0 and
-                  states('number.anker_solix_2_target_grid_power') | int(0) == 0 }}
+                 states('number.anker_solix_2_target_grid_power') | int(0) == 0 }}
           # Gielz: wait at least 9 seconds after charging before discharging
           - condition: template
             value_template: "{{ states('sensor.anker_charging_mode') != 'Charging' }}"
@@ -160,9 +160,9 @@ actions:
               soc2: "{{ states('sensor.anker_solix_2_soc') | float(0) }}"
               total_battery_power: >
                 {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                    + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+                   - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                   + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                   - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
               cap1: "{{ states('input_number.anker_setting_smart_discharge_power_1') | float(3450) }}"
               cap2: "{{ states('input_number.anker_setting_smart_discharge_power_2') | float(3450) }}"
               buffer: "{{ states('input_number.anker_setting_discharge_buffer') | float(5) }}"
@@ -233,30 +233,57 @@ actions:
                   - condition: template
                     value_template: "{{ discharge_needed > cap2 }}"
                 sequence:
-                  - variables:
-                      total_soc: "{{ soc1 + soc2 }}"
-                      p1_target: "{{ [(discharge_needed * soc1 / total_soc) | int, cap1] | min if total_soc > 0 and soc1 > min_soc else 0 }}"
-                      p2_target: "{{ [(discharge_needed * soc2 / total_soc) | int, cap2] | min if total_soc > 0 and soc2 > min_soc else 0 }}"
-                  - action: select.select_option
-                    target:
-                      entity_id: select.anker_solix_1_grid_flow
-                    data:
-                      option: discharge
-                  - action: number.set_value
-                    target:
-                      entity_id: number.anker_solix_1_target_grid_power
-                    data:
-                      value: "{{ p1_target }}"
-                  - action: select.select_option
-                    target:
-                      entity_id: select.anker_solix_2_grid_flow
-                    data:
-                      option: discharge
-                  - action: number.set_value
-                    target:
-                      entity_id: number.anker_solix_2_target_grid_power
-                    data:
-                      value: "{{ p2_target }}"
+                  - choose:
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ lead | trim == '1' and soc1 > min_soc }}"
+                        sequence:
+                          - variables:
+                              lead_power: "{{ [discharge_needed | int, cap1] | min }}"
+                              remainder: "{{ [discharge_needed | int - lead_power, 0] | max }}"
+                              second_power: "{{ [remainder, cap2] | min if soc2 > min_soc else 0 }}"
+                          - action: select.select_option
+                            target:
+                              entity_id:
+                                - select.anker_solix_1_grid_flow
+                                - select.anker_solix_2_grid_flow
+                            data:
+                              option: discharge
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_1_target_grid_power
+                            data:
+                              value: "{{ lead_power }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_2_target_grid_power
+                            data:
+                              value: "{{ second_power }}"
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ lead | trim == '2' and soc2 > min_soc }}"
+                        sequence:
+                          - variables:
+                              lead_power: "{{ [discharge_needed | int, cap2] | min }}"
+                              remainder: "{{ [discharge_needed | int - lead_power, 0] | max }}"
+                              second_power: "{{ [remainder, cap1] | min if soc1 > min_soc else 0 }}"
+                          - action: select.select_option
+                            target:
+                              entity_id:
+                                - select.anker_solix_1_grid_flow
+                                - select.anker_solix_2_grid_flow
+                            data:
+                              option: discharge
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_2_target_grid_power
+                            data:
+                              value: "{{ lead_power }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_1_target_grid_power
+                            data:
+                              value: "{{ second_power }}"
         alias: Start discharging (75% of demand)
 
       # ── DISCHARGE STOP (discharge no longer needed) ──
@@ -277,15 +304,15 @@ actions:
           - condition: template
             value_template: >
               {{ states('number.anker_solix_1_target_grid_power') | int(0) > 0 or
-                  states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
+                 states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
           # But no longer needed
           - condition: template
             value_template: >
               {% set p1 = states('sensor.p1_meter_power') | float(0) %}
               {% set tbp = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                          + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
+                         - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                         + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                         - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
               {% set cap1 = states('input_number.anker_setting_smart_discharge_power_1') | float(3450) %}
               {% set cap2 = states('input_number.anker_setting_smart_discharge_power_2') | float(3450) %}
               {% set buffer = states('input_number.anker_setting_discharge_buffer') | float(5) %}
@@ -317,27 +344,27 @@ actions:
           - condition: template
             value_template: >
               {{ (states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                  - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                  + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                  - states('sensor.anker_solix_2_battery_charging_power') | float(0)) > 30
-                  or
-                  states('number.anker_solix_1_target_grid_power') | int(0) > 0
-                  or
-                  states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
+                 - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                 + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                 - states('sensor.anker_solix_2_battery_charging_power') | float(0)) > 30
+                 or
+                 states('number.anker_solix_1_target_grid_power') | int(0) > 0
+                 or
+                 states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
           # Gielz: only update if new target differs from current
           - condition: template
             value_template: >
               {% set p1 = states('sensor.p1_meter_power') | float(0) %}
               {% set tbp = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                          + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
+                         - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                         + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                         - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
               {% set cap1 = states('input_number.anker_setting_smart_discharge_power_1') | float(3450) %}
               {% set cap2 = states('input_number.anker_setting_smart_discharge_power_2') | float(3450) %}
               {% set buffer = states('input_number.anker_setting_discharge_buffer') | float(5) %}
               {% set needed = [[(p1 + tbp - buffer) * 1.00, 0] | max, cap1 + cap2] | min | int %}
               {% set current = states('number.anker_solix_1_target_grid_power') | int(0) +
-                                states('number.anker_solix_2_target_grid_power') | int(0) %}
+                               states('number.anker_solix_2_target_grid_power') | int(0) %}
               {{ needed > 0 and needed != current }}
           - condition: or
             conditions:
@@ -356,9 +383,9 @@ actions:
               soc2: "{{ states('sensor.anker_solix_2_soc') | float(0) }}"
               total_battery_power: >
                 {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                    + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+                   - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                   + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                   - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
               cap1: "{{ states('input_number.anker_setting_smart_discharge_power_1') | float(3450) }}"
               cap2: "{{ states('input_number.anker_setting_smart_discharge_power_2') | float(3450) }}"
               buffer: "{{ states('input_number.anker_setting_discharge_buffer') | float(5) }}"
@@ -433,27 +460,43 @@ actions:
                   - condition: template
                     value_template: "{{ discharge_needed > cap2 }}"
                 sequence:
-                  - variables:
-                      total_soc: "{{ soc1 + soc2 }}"
-                      p1_target: "{{ [(discharge_needed * soc1 / total_soc) | int, cap1] | min if total_soc > 0 and soc1 > min_soc else 0 }}"
-                      p2_target: "{{ [(discharge_needed * soc2 / total_soc) | int, cap2] | min if total_soc > 0 and soc2 > min_soc else 0 }}"
-                  - action: select.select_option
-                    target:
-                      entity_id:
-                        - select.anker_solix_1_grid_flow
-                        - select.anker_solix_2_grid_flow
-                    data:
-                      option: discharge
-                  - action: number.set_value
-                    target:
-                      entity_id: number.anker_solix_1_target_grid_power
-                    data:
-                      value: "{{ p1_target }}"
-                  - action: number.set_value
-                    target:
-                      entity_id: number.anker_solix_2_target_grid_power
-                    data:
-                      value: "{{ p2_target }}"
+                  - choose:
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ lead | trim == '1' and soc1 > min_soc }}"
+                        sequence:
+                          - variables:
+                              lead_power: "{{ [discharge_needed | int, cap1] | min }}"
+                              remainder: "{{ [discharge_needed | int - lead_power, 0] | max }}"
+                              second_power: "{{ [remainder, cap2] | min if soc2 > min_soc else 0 }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_1_target_grid_power
+                            data:
+                              value: "{{ lead_power }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_2_target_grid_power
+                            data:
+                              value: "{{ second_power }}"
+                      - conditions:
+                          - condition: template
+                            value_template: "{{ lead | trim == '2' and soc2 > min_soc }}"
+                        sequence:
+                          - variables:
+                              lead_power: "{{ [discharge_needed | int, cap2] | min }}"
+                              remainder: "{{ [discharge_needed | int - lead_power, 0] | max }}"
+                              second_power: "{{ [remainder, cap1] | min if soc1 > min_soc else 0 }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_2_target_grid_power
+                            data:
+                              value: "{{ lead_power }}"
+                          - action: number.set_value
+                            target:
+                              entity_id: number.anker_solix_1_target_grid_power
+                            data:
+                              value: "{{ second_power }}"
         alias: Balance discharging (100% of demand)
 
       # ── CHARGE START (gielz: 75% factor, battery near idle) ──
@@ -468,7 +511,7 @@ actions:
           - condition: template
             value_template: >
               {{ states('number.anker_solix_1_target_grid_power') | int(0) == 0 and
-                  states('number.anker_solix_2_target_grid_power') | int(0) == 0 }}
+                 states('number.anker_solix_2_target_grid_power') | int(0) == 0 }}
           # Gielz: wait at least 9 seconds after discharging before charging
           - condition: template
             value_template: "{{ states('sensor.anker_charging_mode') != 'Discharging' }}"
@@ -489,9 +532,9 @@ actions:
               soc2: "{{ states('sensor.anker_solix_2_soc') | float(0) }}"
               total_battery_power: >
                 {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                    + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+                   - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                   + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                   - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
               cap1: "{{ states('input_number.anker_setting_smart_charge_power_1') | float(3450) }}"
               cap2: "{{ states('input_number.anker_setting_smart_charge_power_2') | float(3450) }}"
               buffer: "{{ states('input_number.anker_setting_charge_buffer') | float(50) }}"
@@ -581,15 +624,15 @@ actions:
           - condition: template
             value_template: >
               {{ states('number.anker_solix_1_target_grid_power') | int(0) > 0 or
-                  states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
+                 states('number.anker_solix_2_target_grid_power') | int(0) > 0 }}
           # But no longer needed
           - condition: template
             value_template: >
               {% set p1 = states('sensor.p1_meter_power') | float(0) %}
               {% set tbp = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                          + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
+                         - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                         + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                         - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
               {% set cap1 = states('input_number.anker_setting_smart_charge_power_1') | float(3450) %}
               {% set cap2 = states('input_number.anker_setting_smart_charge_power_2') | float(3450) %}
               {% set buffer = states('input_number.anker_setting_charge_buffer') | float(50) %}
@@ -621,29 +664,29 @@ actions:
           - condition: template
             value_template: >
               {{ (states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                  - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                  + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                  - states('sensor.anker_solix_2_battery_charging_power') | float(0)) < -30
-                  or
-                  (states('select.anker_solix_1_grid_flow') == 'charge' and
+                 - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                 + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                 - states('sensor.anker_solix_2_battery_charging_power') | float(0)) < -30
+                 or
+                 (states('select.anker_solix_1_grid_flow') == 'charge' and
                   states('number.anker_solix_1_target_grid_power') | int(0) > 0)
-                  or
-                  (states('select.anker_solix_2_grid_flow') == 'charge' and
+                 or
+                 (states('select.anker_solix_2_grid_flow') == 'charge' and
                   states('number.anker_solix_2_target_grid_power') | int(0) > 0) }}
           # Gielz: only update if new target differs from current
           - condition: template
             value_template: >
               {% set p1 = states('sensor.p1_meter_power') | float(0) %}
               {% set tbp = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                          + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                          - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
+                         - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                         + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                         - states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
               {% set cap1 = states('input_number.anker_setting_smart_charge_power_1') | float(3450) %}
               {% set cap2 = states('input_number.anker_setting_smart_charge_power_2') | float(3450) %}
               {% set buffer = states('input_number.anker_setting_charge_buffer') | float(50) %}
               {% set needed = [[(-tbp - p1 - buffer) * 1.00, 0] | max, cap1 + cap2] | min | int %}
               {% set current = states('number.anker_solix_1_target_grid_power') | int(0) +
-                                states('number.anker_solix_2_target_grid_power') | int(0) %}
+                               states('number.anker_solix_2_target_grid_power') | int(0) %}
               {{ needed > 0 and needed != current }}
           - condition: or
             conditions:
@@ -662,9 +705,9 @@ actions:
               soc2: "{{ states('sensor.anker_solix_2_soc') | float(0) }}"
               total_battery_power: >
                 {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                    + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-                    - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
+                   - states('sensor.anker_solix_1_battery_charging_power') | float(0)
+                   + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
+                   - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
               cap1: "{{ states('input_number.anker_setting_smart_charge_power_1') | float(3450) }}"
               cap2: "{{ states('input_number.anker_setting_smart_charge_power_2') | float(3450) }}"
               buffer: "{{ states('input_number.anker_setting_charge_buffer') | float(50) }}"
