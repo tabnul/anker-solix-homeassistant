@@ -360,7 +360,7 @@ modbus:
     port: 502
     sensors:
       - name: "Anker Solix 1 - State of Health"
-        unique_id: anker_solix_1_state_of_health
+        unique_id: anker_solix_1_battery_soh
         slave: 1
         address: 10015
         input_type: input
@@ -436,7 +436,7 @@ modbus:
     port: 502
     sensors:
       - name: "Anker Solix 2 - State of Health"
-        unique_id: anker_solix_2_state_of_health
+        unique_id: anker_solix_2_battery_soh
         slave: 1
         address: 10015
         input_type: input
