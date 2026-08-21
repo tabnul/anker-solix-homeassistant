@@ -1,23 +1,11 @@
-# ─────────────────────────────────────────────────────────────
-# Anker Smart Control Dashboard
-# Compatible with: anker_smart_control_package.yaml + anker_smart_control_automation.yaml
-#
-# REQUIRED: Update these entity IDs to match your setup:
-#   - sensor.p1_meter_power        → your P1/grid power sensor (positive=import, negative=export)
-#   - sensor.goodwe_pv_power       → your solar power sensor (replace or remove if not applicable)
-#   - sensor.anker_solix_1_*       → Solix 1 entities from Anker integration
-#   - sensor.anker_solix_2_*       → Solix 2 entities from Anker integration (remove section if 1 battery)
-# ─────────────────────────────────────────────────────────────
-
 views:
-  # ── TAB 1: BATTERY ──
+  # ── TAB 1: ANKER (main status) ──
   - type: sections
     max_columns: 3
     title: Anker
     path: anker
     icon: "mdi:battery"
     sections:
-      # ── SECTION 1: STATUS ──
       - type: grid
         cards:
           - type: heading
@@ -102,13 +90,13 @@ views:
                 color: "#01a180"
                 tap_action:
                   action: more-info
+
               - type: entity
                 show_state: true
                 show_icon: true
                 entity: sensor.p1_meter_power
                 icon: "mdi:home"
                 color: "#01a180"
-                name: Grid
                 tap_action:
                   action: more-info
 
@@ -154,19 +142,31 @@ views:
                 name: Solix 2 Power
               - entity: sensor.anker_total_power
                 name: Total Power
-              - entity: sensor.p1_meter_power
-                name: Grid Power
 
-      # ── SECTION 2: CHARTS ──
-      - type: grid
-        column_span: 2
-        cards:
           # Daily power chart
           - type: custom:apexcharts-card
             experimental:
               hidden_by_default: true
               color_threshold: true
               brush: false
+            brush:
+              selection_span: 1d
+              apex_config:
+                grid:
+                  strokeDashArray: 0
+                  borderColor: color-mix(in srgb, var(--divider-color) 50%, transparent)
+                  show: true
+                yaxis:
+                  show: false
+                xaxis:
+                  labels:
+                    show: false
+                  axisTicks:
+                    show: false
+                  axisBorder:
+                    color: color-mix(in srgb, var(--divider-color) 50%, transparent)
+                chart:
+                  height: 100
             cache: true
             update_interval: 15min
             stacked: false
@@ -202,6 +202,7 @@ views:
                     opacity: 0.5
                 yaxis_id: energy
                 show:
+                  in_brush: true
                   in_header: false
                   in_legend: true
               - entity: sensor.anker_solix_2_power
@@ -228,6 +229,7 @@ views:
                     opacity: 0.5
                 yaxis_id: energy
                 show:
+                  in_brush: true
                   in_header: false
                   in_legend: true
               - entity: sensor.anker_total_power
@@ -244,6 +246,7 @@ views:
                 float_precision: 0
                 yaxis_id: energy
                 show:
+                  in_brush: true
                   in_header: true
                   in_legend: true
               - entity: sensor.anker_solix_1_soc
@@ -421,6 +424,12 @@ views:
                   in_legend: true
                   offset_in_name: false
             apex_config:
+              toolbar:
+                show: true
+                tools:
+                  download: true
+                  zoom: true
+                  pan: true
               tooltip:
                 x:
                   format: HH:mm:ss
@@ -448,8 +457,6 @@ views:
                   top: -10
               chart:
                 height: 150px
-                toolbar:
-                  show: false
               legend:
                 show: true
                 floating: true
@@ -549,7 +556,7 @@ views:
                 hover:
                   size: 0
 
-          # Solar vs battery chart — REMOVE IF NO SOLAR SENSOR
+          # Solar vs battery chart
           - type: custom:apexcharts-card
             experimental:
               hidden_by_default: true
@@ -565,7 +572,7 @@ views:
             span:
               start: day
             series:
-              - entity: sensor.goodwe_pv_power  # ← CHANGE TO YOUR SOLAR SENSOR
+              - entity: sensor.goodwe_pv_power
                 name: Solar
                 group_by:
                   func: avg
@@ -637,7 +644,18 @@ views:
               chart:
                 height: 200px
                 toolbar:
-                  show: false
+                  autoSelected: pan
+                  show: true
+                  tools:
+                    download: false
+                    zoom: true
+                    zoomin: false
+                    zoomout: false
+                    pan: true
+                zoom:
+                  enabled: true
+                  allowMouseWheelZoom: true
+                  autoScaleYaxis: true
               legend:
                 show: true
                 floating: true
@@ -664,7 +682,7 @@ views:
             span:
               start: day
             series:
-              - entity: sensor.p1_meter_power  # ← CHANGE TO YOUR GRID SENSOR
+              - entity: sensor.p1_meter_power
                 name: Grid
                 group_by:
                   func: avg
@@ -743,7 +761,148 @@ views:
     cards: []
     dense_section_placement: false
 
-  # ── TAB 2: CONTROL ──
+  # ── TAB 2: SCHEDULE ──
+  - type: sections
+    max_columns: 2
+    title: Schedule
+    path: anker-schedule
+    icon: "mdi:calendar-clock"
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            icon: ""
+            heading_style: title
+            heading: Battery Schedule
+            badges:
+              - type: entity
+                show_state: true
+                show_icon: true
+                entity: sensor.current_energy_price_taxed
+                color: "#01a180"
+                name: Price
+                tap_action:
+                  action: more-info
+
+          - type: markdown
+            content: >
+              {% macro fmt(v) -%}
+                {%- if v > 0 -%}<font color="#4caf50">▲ €{{ '%.4f'|format(v) }}</font>
+                {%- elif v < 0 -%}<font color="#f44336">▼ €{{ '%.4f'|format(v|abs) }}</font>
+                {%- else -%}–{%- endif -%}
+              {%- endmacro %}
+              {% set ca_attr = state_attr('binary_sensor.battery_management_charge', 'list') %}
+              {% set ca_archived = state_attr('binary_sensor.battery_management_charge', 'archived') %}
+              {% set de_attr = state_attr('binary_sensor.battery_management_discharge_evening', 'list') %}
+              {% set de_archived = state_attr('binary_sensor.battery_management_discharge_evening', 'archived') %}
+              {% set dm = state_attr('binary_sensor.battery_management_discharge_morning', 'list') %}
+              {% set today_date = now().strftime('%Y-%m-%d') %}
+              {% set tomorrow_date = (now() + timedelta(days=1)).strftime('%Y-%m-%d') %}
+              {% set ca_is_today = ca_attr and as_timestamp(ca_attr[0].start) | timestamp_custom('%Y-%m-%d') == today_date %}
+              {% set de_is_today = de_attr and as_timestamp(de_attr[0].start) | timestamp_custom('%Y-%m-%d') == today_date %}
+              {% set ca = ca_attr if ca_is_today else ca_archived %}
+              {% set de = de_attr if de_is_today else de_archived %}
+              {% set ca_price = state_attr('binary_sensor.battery_management_charge', 'mean_price') | float(0) if ca_is_today else (ca_archived[0] | default({})).get('price', 0) | float(0) %}
+              {% set de_price = state_attr('binary_sensor.battery_management_discharge_evening', 'mean_price') | float(0) if de_is_today else (de_archived[0] | default({})).get('price', 0) | float(0) %}
+              {% set cn_next = state_attr('binary_sensor.battery_management_charge', 'next') %}
+              {% set den_next = state_attr('binary_sensor.battery_management_discharge_evening', 'next') %}
+              {% set cn_price = (cn_next.extra.mean_price | float(0)) if (ca_is_today and cn_next) else state_attr('binary_sensor.battery_management_charge', 'mean_price') | float(0) %}
+              {% set den_price = (den_next.extra.mean_price | float(0)) if (de_is_today and den_next) else state_attr('binary_sensor.battery_management_discharge_evening', 'mean_price') | float(0) %}
+              {% set dm_price = state_attr('binary_sensor.battery_management_discharge_morning', 'mean_price') | float(0) %}
+              {% set last_charge_price = states('input_number.battery_last_charge_price') | float(0) %}
+              {% set charge_today = states('input_datetime.last_charge_datetime')[:10] == today_date %}
+              {% set effective_charge_price = last_charge_price if charge_today else ca_price %}
+              {% set target = states('input_number.battery_decharge_target_profit') | float(0) %}
+              {% set tomorrow_available = (ca_is_today and cn_next and cn_next.list and as_timestamp(cn_next.list[0].start) | timestamp_custom('%Y-%m-%d') == tomorrow_date) or (not ca_is_today and as_timestamp(ca_attr[0].start) | timestamp_custom('%Y-%m-%d') == tomorrow_date) %}
+              {% set dm_future = dm and as_timestamp(dm[0].start) | timestamp_custom('%Y-%m-%d') == tomorrow_date %}
+              {% set cn_list = (cn_next.list if cn_next and cn_next.list else None) if ca_is_today else ca_attr %}
+              {% set den_list = (den_next.list if den_next and den_next.list else None) if de_is_today else de_attr %}
+              {% macro slot_times(slots) %}{% if slots %}{% for slot in slots %}{{ as_timestamp(slot.start) | timestamp_custom('%H:%M') }} – {{ as_timestamp(slot.end) | timestamp_custom('%H:%M') }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}–{% endif %}{% endmacro %}
+              {% set de_profit = de_price - ca_price %}
+              {% set dm_profit = dm_price - ca_price %}
+              {% set den_profit = den_price - cn_price %}
+              <table width="100%">
+              <tr><th></th><th>Action</th><th>Time</th><th>Price</th><th>Profit</th></tr>
+              <tr><td colspan="5"><b>▸ Today</b></td></tr>
+              <tr><td>▲</td><td>Charge</td><td>{{ slot_times(ca) }}</td><td>{{ effective_charge_price | round(4) }} €</td><td>–</td></tr>
+              <tr><td>▼</td><td>Discharge Evening</td><td>{{ slot_times(de) }}</td><td>{{ de_price | round(4) }} €</td><td><font color="{{ 'green' if de_profit >= target else 'red' }}"><b>{{ de_profit | round(4) }} €</b></font></td></tr>
+              <tr><td>▼</td><td>Discharge Morning</td><td>{{ slot_times(dm) if dm_future else '–' }}</td><td>{{ '–' if not dm_future else dm_price | round(4) ~ ' €' }}</td><td>{{ '–' if not dm_future else '<font color="' ~ ('green' if dm_profit >= target else 'red') ~ '"><b>' ~ dm_profit | round(4) ~ ' €</b></font>' }}</td></tr>
+              <tr><td colspan="5"><b>▸ Tomorrow</b> &nbsp;{% if not tomorrow_available %}(prices available from 16:00){% endif %}</td></tr>
+              <tr><td>▲</td><td>Charge</td><td>{{ slot_times(cn_list) if tomorrow_available else '–' }}</td><td>{{ '–' if not tomorrow_available else cn_price | round(4) ~ ' €' }}</td><td>–</td></tr>
+              <tr><td>▼</td><td>Discharge Evening</td><td>{{ slot_times(den_list) if tomorrow_available else '–' }}</td><td>{{ '–' if not tomorrow_available else den_price | round(4) ~ ' €' }}</td><td>{{ '–' if not tomorrow_available else '<font color="' ~ ('green' if den_profit >= target else 'red') ~ '"><b>' ~ den_profit | round(4) ~ ' €</b></font>' }}</td></tr>
+              </table>
+
+          - type: heading
+            icon: ""
+            heading_style: title
+            heading: AIO Sensors
+
+          - type: entities
+            entities:
+              - entity: binary_sensor.battery_management_discharge_evening
+                name: Discharge Evening Window
+                secondary_info: last-changed
+              - entity: binary_sensor.battery_management_discharge_morning
+                name: Discharge Morning Window
+                secondary_info: last-changed
+
+          - type: heading
+            icon: ""
+            heading_style: title
+            heading: Battery Control Helpers
+
+          - type: entities
+            entities:
+              - entity: input_number.battery_last_charge_price
+                name: Last Charge Price
+              - entity: input_number.battery_decharge_target_profit
+                name: Target Profit
+              - entity: input_number.battery_discharge_min_kwh_evening
+                name: Min kWh Evening
+              - entity: input_number.battery_discharge_min_kwh_morning
+                name: Min kWh Morning
+
+      - type: grid
+        cards:
+          - type: heading
+            icon: ""
+            heading_style: title
+            heading: Battery Profit
+
+          - type: markdown
+            content: >
+              {% macro fmt(v) -%}
+                {%- if v > 0 -%}<font color="#4caf50">▲ €{{ '%.2f'|format(v) }}</font>
+                {%- elif v < 0 -%}<font color="#f44336">▼ €{{ '%.2f'|format(v|abs) }}</font>
+                {%- else -%}€0.00{%- endif -%}
+              {%- endmacro %}
+              {% set s1d = fmt(states('sensor.anker_solix_1_battery_arbitrage_profit_daily')|float(0)) %}
+              {% set s1w = fmt(states('sensor.anker_solix_1_battery_arbitrage_profit_weekly')|float(0)) %}
+              {% set s1m = fmt(states('sensor.anker_solix_1_battery_arbitrage_profit_monthly')|float(0)) %}
+              {% set s1y = fmt(states('sensor.anker_solix_1_battery_arbitrage_profit_yearly')|float(0)) %}
+              {% set s2d = fmt(states('sensor.anker_solix_2_battery_arbitrage_profit_daily')|float(0)) %}
+              {% set s2w = fmt(states('sensor.anker_solix_2_battery_arbitrage_profit_weekly')|float(0)) %}
+              {% set s2m = fmt(states('sensor.anker_solix_2_battery_arbitrage_profit_monthly')|float(0)) %}
+              {% set s2y = fmt(states('sensor.anker_solix_2_battery_arbitrage_profit_yearly')|float(0)) %}
+              {% set zd = fmt(states('sensor.zendure_battery_arbitrage_profit_daily')|float(0)) %}
+              {% set zw = fmt(states('sensor.zendure_battery_arbitrage_profit_weekly')|float(0)) %}
+              {% set zm = fmt(states('sensor.zendure_battery_arbitrage_profit_monthly')|float(0)) %}
+              {% set zy = fmt(states('sensor.zendure_battery_arbitrage_profit_yearly')|float(0)) %}
+              {% set td = fmt((states('sensor.anker_solix_1_battery_arbitrage_profit_daily')|float(0)) + (states('sensor.anker_solix_2_battery_arbitrage_profit_daily')|float(0)) + (states('sensor.zendure_battery_arbitrage_profit_daily')|float(0))) %}
+              {% set tw = fmt((states('sensor.anker_solix_1_battery_arbitrage_profit_weekly')|float(0)) + (states('sensor.anker_solix_2_battery_arbitrage_profit_weekly')|float(0)) + (states('sensor.zendure_battery_arbitrage_profit_weekly')|float(0))) %}
+              {% set tm = fmt((states('sensor.anker_solix_1_battery_arbitrage_profit_monthly')|float(0)) + (states('sensor.anker_solix_2_battery_arbitrage_profit_monthly')|float(0)) + (states('sensor.zendure_battery_arbitrage_profit_monthly')|float(0))) %}
+              {% set ty = fmt((states('sensor.anker_solix_1_battery_arbitrage_profit_yearly')|float(0)) + (states('sensor.anker_solix_2_battery_arbitrage_profit_yearly')|float(0)) + (states('sensor.zendure_battery_arbitrage_profit_yearly')|float(0))) %}
+              <table width="100%"><tr><th></th><th>Today</th><th>Week</th><th>Month</th><th>Year</th></tr>
+              <tr><td>Solix 1</td><td>{{ s1d }}</td><td>{{ s1w }}</td><td>{{ s1m }}</td><td>{{ s1y }}</td></tr>
+              <tr><td>Solix 2</td><td>{{ s2d }}</td><td>{{ s2w }}</td><td>{{ s2m }}</td><td>{{ s2y }}</td></tr>
+              <tr><td>Zendure</td><td>{{ zd }}</td><td>{{ zw }}</td><td>{{ zm }}</td><td>{{ zy }}</td></tr>
+              <tr><td><b>Total</b></td><td>{{ td }}</td><td>{{ tw }}</td><td>{{ tm }}</td><td>{{ ty }}</td></tr>
+              </table>
+
+    cards: []
+    dense_section_placement: false
+
+  # ── TAB 3: CONTROL ──
   - type: sections
     max_columns: 2
     title: Control
@@ -846,7 +1005,7 @@ views:
 
           - type: entities
             entities:
-              - entity: sensor.p1_meter_power  # ← CHANGE TO YOUR GRID SENSOR
+              - entity: sensor.p1_meter_power
                 name: Grid Power
 
           - type: heading
@@ -882,7 +1041,7 @@ views:
     cards: []
     dense_section_placement: false
 
-  # ── TAB 3: HISTORY ──
+  # ── TAB 4: HISTORY ──
   - type: sections
     max_columns: 3
     title: History
@@ -915,7 +1074,7 @@ views:
                 show_state: true
                 show_icon: true
                 entity: sensor.anker_solix_2_soc
-                color: "#0290ff"
+                color: "#01a180"
                 tap_action:
                   action: more-info
 
@@ -1117,7 +1276,7 @@ views:
                 show_state: true
                 show_icon: true
                 entity: sensor.anker_solix_2_main_battery_temperature
-                color: "#0290ff"
+                color: "#01a180"
                 tap_action:
                   action: more-info
 
@@ -1243,7 +1402,7 @@ views:
     cards: []
     dense_section_placement: false
 
-  # ── TAB 4: SETTINGS ──
+  # ── TAB 5: SETTINGS ──
   - type: sections
     max_columns: 2
     title: Settings
@@ -1255,7 +1414,7 @@ views:
           - type: heading
             icon: ""
             heading_style: title
-            heading: Device Info
+            heading: Connected Anker
 
           - type: entities
             show_header_toggle: false
@@ -1270,6 +1429,14 @@ views:
                 name: Solix 1 Firmware
               - entity: sensor.anker_solix_1_device_status
                 name: Solix 1 Status
+              - entity: sensor.anker_solix_1_state_of_health
+                name: Solix 1 State of Health
+              - entity: sensor.anker_solix_1_grid_voltage
+                name: Solix 1 Grid Voltage
+              - entity: sensor.anker_solix_1_backup_voltage
+                name: Solix 1 Backup Voltage
+              - entity: binary_sensor.anker_solix_1_backup_reserve_enabled
+                name: Solix 1 Backup Reserve
               - entity: sensor.anker_solix_2_device_model
                 name: Solix 2 Model
               - entity: sensor.anker_solix_2_battery_capacity
@@ -1280,6 +1447,14 @@ views:
                 name: Solix 2 Firmware
               - entity: sensor.anker_solix_2_device_status
                 name: Solix 2 Status
+              - entity: sensor.anker_solix_2_state_of_health
+                name: Solix 2 State of Health
+              - entity: sensor.anker_solix_2_grid_voltage
+                name: Solix 2 Grid Voltage
+              - entity: sensor.anker_solix_2_backup_voltage
+                name: Solix 2 Backup Voltage
+              - entity: binary_sensor.anker_solix_2_backup_reserve_enabled
+                name: Solix 2 Backup Reserve
 
           - type: heading
             icon: ""

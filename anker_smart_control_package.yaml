@@ -359,6 +359,18 @@ modbus:
     host: 10.100.4.50  # ← CHANGE to your Solix 1 IP
     port: 502
     sensors:
+      - name: "Anker Solix 1 - State of Health"
+        unique_id: anker_solix_1_state_of_health
+        slave: 1
+        address: 10015
+        input_type: input
+        data_type: int16
+        scale: 1
+        precision: 1
+        unit_of_measurement: "%"
+        state_class: measurement
+        scan_interval: 3600
+
       - name: "Anker Solix 1 - main battery temperature"
         unique_id: anker_solix_1_main_battery_temp
         slave: 1
@@ -372,11 +384,69 @@ modbus:
         state_class: measurement
         scan_interval: 60
 
+      - name: "Anker Solix 1 - grid voltage"
+        unique_id: anker_solix_1_grid_voltage
+        slave: 1
+        address: 10199
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 60
+
+      - name: "Anker Solix 1 - backup voltage"
+        unique_id: anker_solix_1_backup_voltage
+        slave: 1
+        address: 10224
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 60
+
+      - name: "Anker Solix 1 - backup power"
+        unique_id: anker_solix_1_backup_power
+        slave: 1
+        address: 10233
+        input_type: input
+        data_type: int32
+        scale: 1
+        precision: 0
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        scan_interval: 5
+
+    binary_sensors:
+      - name: "Anker Solix 1 - backup reserve enabled"
+        unique_id: anker_solix_1_backup_reserve_enabled
+        slave: 1
+        address: 60003
+        input_type: holding
+
   - name: anker_solix_2_extra
     type: tcp
     host: 10.100.4.49  # ← CHANGE to your Solix 2 IP
     port: 502
     sensors:
+      - name: "Anker Solix 2 - State of Health"
+        unique_id: anker_solix_2_state_of_health
+        slave: 1
+        address: 10015
+        input_type: input
+        data_type: int16
+        scale: 1
+        precision: 1
+        unit_of_measurement: "%"
+        state_class: measurement
+        scan_interval: 3600
+
       - name: "Anker Solix 2 - main battery temperature"
         unique_id: anker_solix_2_main_battery_temp
         slave: 1
@@ -389,3 +459,49 @@ modbus:
         device_class: temperature
         state_class: measurement
         scan_interval: 60
+
+      - name: "Anker Solix 2 - grid voltage"
+        unique_id: anker_solix_2_grid_voltage
+        slave: 1
+        address: 10199
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 60
+
+      - name: "Anker Solix 2 - backup voltage"
+        unique_id: anker_solix_2_backup_voltage
+        slave: 1
+        address: 10224
+        input_type: input
+        data_type: int16
+        scale: 0.1
+        precision: 1
+        unit_of_measurement: V
+        device_class: voltage
+        state_class: measurement
+        scan_interval: 60
+
+      - name: "Anker Solix 2 - backup power"
+        unique_id: anker_solix_2_backup_power
+        slave: 1
+        address: 10233
+        input_type: input
+        data_type: int32
+        scale: 1
+        precision: 0
+        unit_of_measurement: W
+        device_class: power
+        state_class: measurement
+        scan_interval: 5
+
+    binary_sensors:
+      - name: "Anker Solix 2 - backup reserve enabled"
+        unique_id: anker_solix_2_backup_reserve_enabled
+        slave: 1
+        address: 60003
+        input_type: holding

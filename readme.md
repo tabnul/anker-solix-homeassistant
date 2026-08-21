@@ -88,7 +88,7 @@ After restarting, all helpers and template sensors will be created. Set the init
 
 ### Modbus configuration
 
-The package includes Modbus TCP sensors for battery temperature, which the official Anker integration does not expose. Update the IP addresses in `anker_smart_control_package.yaml` to match your devices:
+The package includes Modbus TCP sensors for additional data not exposed by the official Anker integration. Update the IP addresses in `anker_smart_control_package.yaml` to match your devices:
 
 ```yaml
 modbus:
@@ -102,7 +102,16 @@ Find your device IP addresses in the Anker app or your router's DHCP table.
 
 **Modbus TCP must be enabled** in the Anker app under your device settings → Third-Party Control before these sensors will work.
 
-The temperature sensors poll every 60 seconds (register 10156, slave 1).
+The following registers are read per unit:
+
+| Register | Sensor | Interval |
+|---|---|---|
+| 10015 | State of Health (%) | 3600s |
+| 10156 | Battery temperature (°C) | 60s |
+| 10199 | Grid voltage (V) | 60s |
+| 10224 | Backup voltage (V) | 60s |
+| 10233 | Backup power (W) | 5s |
+| 60003 | Backup reserve enabled (binary) | — |
 
 ### Entity IDs to change
 
