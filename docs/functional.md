@@ -88,6 +88,11 @@ A battery counts as unavailable when its SOC, charging power, discharging power 
 
 **Write only on change:** before every write, the control compares with the current state. In a stable situation, nothing is written to Modbus.
 
+Two exceptions:
+
+- **First write after a start:** after a restart, the Anker integration shows charge/0 whatever the battery is actually doing. So the first write per battery after a start, or after the battery was unavailable, writes everything.
+- **Direction change:** when the integration's `grid_flow` changes, it immediately resends the old wattage with the new direction. So on a direction change, the control first sets the target to 0, then `grid_flow`, then the new target. This way a discharge of 500 W never briefly turns into a 500 W charge.
+
 ## 6. Status, heartbeat and logbook
 
 `sensor.anker_control_status` is set every cycle. Its attributes are mode, interval, available batteries and leads.

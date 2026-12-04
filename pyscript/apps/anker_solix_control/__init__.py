@@ -3,6 +3,7 @@
 - loop:    one task; waits for the interval or a change of mode / on-off switch
 - decide:  anker_solix_control_core.decide (pure)
 - write:   grid_flow select + target_grid_power number per battery, only on change
+           (order and forced first write: core.write_steps)
 - publish: status sensor (heartbeat), aggregate sensors, logbook events
 
 Entity IDs come from the app config (docs/technical.md §6).
@@ -20,7 +21,8 @@ EVENTS = ("discharge: start", "discharge: stop", "charge: start", "charge: stop"
           "smart: stop on mode change", "manual: stop", "failsafe: P1 lost")
 
 _state = {"mode": None, "enabled": None, "p1_lost_since": None, "p1_lost": False,
-          "available": {}, "settings_ok": True}
+          "available": {}, "settings_ok": True,
+          "synced": set()}  # battery ids written since start; others get a forced write
 _triggers = []
 
 
@@ -92,20 +94,24 @@ def _helpers_ok(bats):
 # write
 # --------------------------------------------------------------------------
 def _write(bats, targets):
-    """Set grid_flow first, then the target; skip what already matches.
+    """Write grid_flow and target in the order of core.write_steps; skip what matches.
 
+    The first write per battery after a start (or after it was unavailable) is forced,
+    because the integration then shows charge/0 whatever the device is doing.
     Returns the number of writes, so events are only logged when something changed.
     """
     by_id = {b["id"]: (b, cfg) for b, cfg in zip(bats, CFG["batteries"])}
     writes = 0
     for bid, (flow, watt) in targets.items():
         b, cfg = by_id[bid]
-        if b["flow"] != flow:
-            service.call("select", "select_option", entity_id=cfg["flow"], option=flow)
+        force = bid not in _state["synced"]
+        for kind, value in core.write_steps(b["flow"], b["target"], flow, watt, force):
+            if kind == "flow":
+                service.call("select", "select_option", entity_id=cfg["flow"], option=value)
+            else:
+                service.call("number", "set_value", entity_id=cfg["target"], value=value)
             writes += 1
-        if b["target"] is None or int(b["target"]) != int(watt):
-            service.call("number", "set_value", entity_id=cfg["target"], value=int(watt))
-            writes += 1
+        _state["synced"].add(bid)
     return writes
 
 
@@ -155,6 +161,8 @@ def _track_availability(bats):
         if before is not None and before != b["available"]:
             _logbook(f"Battery {b['id']} {'is back' if b['available'] else 'unavailable, left out'}")
         _state["available"][b["id"]] = b["available"]
+        if not b["available"]:
+            _state["synced"].discard(b["id"])  # may come back with a reset integration
 
 
 def _status(mode, res, bats):

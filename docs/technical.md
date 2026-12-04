@@ -24,7 +24,7 @@ The split follows the battery planner (battery-control-package):
  startup ──▶ │ read: mode, switch, P1, batteries, helpers │
              │ core.decide(inp) ─▶ {branch, targets,     │
              │                     discharge_lead/charge_lead} │
-             │ write: grid_flow, then target (on change)  │
+             │ write: core.write_steps (on change)        │
              │ write: lead selects (on change)            │
              │ publish: sensor.anker_control_status       │
              │ wait_until(mode or switch change,          │
@@ -73,6 +73,7 @@ Output:
 | `split(eligible, lead, needed, cap_key, discharge)` | Waterfall: lead first, then by SOC |
 | `totals(batteries, min_soc, max_soc, efficiency)` | Aggregates over the available batteries; None when there are none |
 | `duration(kwh, watt)` | "Xh Ym" |
+| `write_steps(cur_flow, cur_target, flow, watt, force)` | Ordered `("target", w)` / `("flow", f)` writes. On a direction change the target goes to 0 first, because the integration resends the old wattage with the new sign when `grid_flow` changes. `force` ignores the current state. |
 
 ### Differences from the old YAML automation (deliberate)
 
@@ -89,14 +90,16 @@ Output:
 | `_battery(cfg)` | Builds the core dict. `available` = SOC, charging, discharging and target are numeric, and `flow` is charge/discharge. `target_max` comes from the number's `max` attribute (∞ if missing). |
 | `_settings()` | All `settings:` helpers. Returns None if one is unavailable, which gives the status `invalid settings`. |
 | `_p1()` | Tracks the time since P1 was lost (`time.monotonic`). Sets `p1_lost` after `p1_timeout` minutes, and logs lost/back once. |
-| `_write(bats, targets)` | Writes `grid_flow` first, then `target_grid_power`, only where they differ. Returns the number of writes. |
+| `_write(bats, targets)` | Writes the steps of `core.write_steps` per battery. It forces them for batteries not yet in `_state["synced"]` (after a start, or after the battery was unavailable). Returns the number of writes. |
 | `_set_lead(entity, lead)` | Only when it changed and the option exists |
 | `cycle(mode_changed)` | One cycle. Logs an event branch only when `_write` actually wrote something. |
 | `_status(...)` | The status text (see functional §6) |
 | `publish_totals()` | All aggregate sensors via `state.set` |
 | `_setup()` | Builds the triggers as closures from the app config, so no entity IDs appear in decorators. References are kept in `_triggers`. |
 
-Run state lives in the module dict `_state`: last mode, switch, P1-lost timer, availability per battery and settings flag. It resets on a reload, which is the same as a start.
+Run state lives in the module dict `_state`: last mode, switch, P1-lost timer, availability per battery, settings flag and `synced` (the batteries written since start). It resets on a reload, which is the same as a start.
+
+**Integration behaviour (anker_solix_official):** `grid_flow` is an in-memory selection only, and after an HA restart it shows "charge". The target number never reads the device. That is why the first write per battery is forced. A battery that becomes unavailable is removed from `synced`, so it is forced again when it returns.
 
 **Startup:**
 - `_state["mode"]` is None, so the first cycle runs with `mode_changed=True`. Smart modes stop once.
@@ -146,7 +149,8 @@ python -m unittest discover tests
 - an unavailable battery;
 - three batteries;
 - the P1 failsafe;
-- totals.
+- totals;
+- write order (0 before a direction change) and the forced write.
 
 The glue has no unit tests. During development it was smoke-tested against a fake HA (mocked `state`/`service`/`task`) using the real package config.
 

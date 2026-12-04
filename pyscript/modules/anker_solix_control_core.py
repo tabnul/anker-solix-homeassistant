@@ -196,6 +196,31 @@ def decide(inp):
 
 
 @pyscript_compile  # noqa: F821
+def write_steps(cur_flow, cur_target, flow, watt, force=False):
+    """Ordered writes to move a battery from (cur_flow, cur_target) to (flow, watt).
+
+    Returns a list of ("target", watt) / ("flow", flow) steps.
+    - The integration rewrites the setpoint with the new sign as soon as grid_flow
+      changes, so on a direction change the target goes to 0 first. Otherwise the
+      old wattage would briefly run in the wrong direction.
+    - force: the current state is not trusted (the integration forgets direction and
+      setpoint on a restart), so everything is written.
+    """
+    watt = int(watt)
+    if force:
+        cur_flow, cur_target = None, None
+    steps = []
+    if cur_flow != flow:
+        if cur_target is None or int(cur_target) != 0:
+            steps.append(("target", 0))
+            cur_target = 0
+        steps.append(("flow", flow))
+    if cur_target is None or int(cur_target) != watt:
+        steps.append(("target", watt))
+    return steps
+
+
+@pyscript_compile  # noqa: F821
 def totals(batteries, min_soc, max_soc, efficiency):
     """Aggregate figures over the available batteries (those with SOC and capacity).
 
