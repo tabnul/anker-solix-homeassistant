@@ -760,6 +760,13 @@ views:
               - type: entity
                 show_state: true
                 show_icon: true
+                entity: sensor.anker_control_status
+                icon: "mdi:robot-outline"
+                tap_action:
+                  action: more-info
+              - type: entity
+                show_state: true
+                show_icon: true
                 entity: sensor.anker_charging_mode
                 icon: "mdi:battery-sync"
                 color: "#01a180"
@@ -768,8 +775,13 @@ views:
 
           - type: entities
             entities:
+              - entity: input_boolean.anker_setting_control_enabled
+                name: Control enabled
               - entity: input_select.anker_operation_mode
                 secondary_info: last-changed
+              - entity: sensor.anker_control_status
+                name: Control status
+                secondary_info: last-updated
             show_header_toggle: false
             state_color: false
 
@@ -778,6 +790,12 @@ views:
             entities:
               - entity: sensor.anker_charging_mode
                 name: Charging Mode
+              - entity: sensor.anker_total_soc
+                name: Total SOC
+              - entity: sensor.anker_total_energy
+                name: Total Energy
+              - entity: sensor.anker_total_capacity
+                name: Total Capacity
               - entity: sensor.anker_total_power
                 name: Total Power
               - entity: sensor.anker_total_discharging_power
@@ -856,6 +874,8 @@ views:
           - type: logbook
             target:
               entity_id:
+                - sensor.anker_control_status
+                - input_boolean.anker_setting_control_enabled
                 - input_select.anker_operation_mode
                 - sensor.anker_charging_mode
                 - input_select.anker_discharge_lead
@@ -1252,6 +1272,20 @@ views:
     sections:
       - type: grid
         cards:
+          - type: heading
+            icon: ""
+            heading_style: title
+            heading: Control loop
+
+          - type: entities
+            entities:
+              - entity: input_boolean.anker_setting_control_enabled
+                name: Control enabled
+              - entity: input_number.anker_setting_control_interval
+                name: Interval (DSMR5 5-10 s, DSMR4 20 s)
+              - entity: input_number.anker_setting_p1_timeout
+                name: Stop after P1 unavailable
+
           - type: heading
             icon: ""
             heading_style: title

@@ -1,11 +1,21 @@
 # ─────────────────────────────────────────────────────────────
 # Anker Smart Control Package
-# Place in packages/anker_smart_control.yaml
+# Place in packages/anker_smart_control_package.yaml
 # Add to configuration.yaml:
 #   homeassistant:
 #     packages:
-#       anker_smart_control: !include packages/anker_smart_control.yaml
+#       anker_smart_control: !include packages/anker_smart_control_package.yaml
+#
+# The control logic runs in pyscript (pyscript/apps/anker_solix_control).
+# Requires the pyscript integration (HACS). See readme.md and docs/.
+#
+# Battery 3: uncomment the "battery 3" blocks below (helpers, app config).
 # ─────────────────────────────────────────────────────────────
+
+input_boolean:
+  anker_setting_control_enabled:
+    name: Anker - Control enabled
+    icon: "mdi:power"
 
 input_select:
   anker_operation_mode:
@@ -24,14 +34,35 @@ input_select:
     options:
       - "1"
       - "2"
+      - "3"
 
   anker_charge_lead:
     name: Anker - Charge lead battery
     options:
       - "1"
       - "2"
+      - "3"
 
 input_number:
+  # ── Control loop ──
+  anker_setting_control_interval:
+    name: Anker - Control interval (s)
+    min: 5
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    icon: "mdi:timer-sync-outline"
+    mode: box
+
+  anker_setting_p1_timeout:
+    name: Anker - Stop after P1 unavailable (min)
+    min: 1
+    max: 60
+    step: 1
+    unit_of_measurement: min
+    icon: "mdi:timer-alert-outline"
+    mode: box
+
   # ── Smart Matching thresholds ──
   anker_setting_start_discharging_at:
     name: Anker - Start discharging at (W)
@@ -173,182 +204,126 @@ input_number:
     icon: "mdi:battery-charging-outline"
     mode: box
 
-# ── Charging mode sensor (used by automation) ──
-template:
-  - sensor:
-      - name: "Anker Charging Mode"
-        unique_id: anker_charging_mode
-        icon: "mdi:battery-sync"
-        state: >
-          {% set discharge = states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-                           + states('sensor.anker_solix_2_battery_discharging_power') | float(0) %}
-          {% set charge = states('sensor.anker_solix_1_battery_charging_power') | float(0)
-                        + states('sensor.anker_solix_2_battery_charging_power') | float(0) %}
-          {% if discharge > 30 %}
-            Discharging
-          {% elif charge > 30 %}
-            Charging
-          {% else %}
-            Standby
-          {% endif %}
+  # ── battery 3 (uncomment for a third Solix) ──
+  # anker_setting_quick_charge_power_3:
+  #   name: Anker 3 - Quick charge power (W)
+  #   min: 0
+  #   max: 3450
+  #   step: 50
+  #   unit_of_measurement: W
+  #   icon: "mdi:battery-charging"
+  #   mode: box
+  #
+  # anker_setting_quick_discharge_power_3:
+  #   name: Anker 3 - Quick discharge power (W)
+  #   min: 0
+  #   max: 3450
+  #   step: 50
+  #   unit_of_measurement: W
+  #   icon: "mdi:battery-arrow-down"
+  #   mode: box
+  #
+  # anker_setting_smart_discharge_power_3:
+  #   name: Anker 3 - Smart discharge power (W)
+  #   min: 0
+  #   max: 3450
+  #   step: 50
+  #   unit_of_measurement: W
+  #   icon: "mdi:battery-arrow-down-outline"
+  #   mode: box
+  #
+  # anker_setting_smart_charge_power_3:
+  #   name: Anker 3 - Smart charge power (W)
+  #   min: 0
+  #   max: 3450
+  #   step: 50
+  #   unit_of_measurement: W
+  #   icon: "mdi:battery-charging-outline"
+  #   mode: box
 
-      - name: "Anker Solix 1 Power"
-        unique_id: anker_solix_1_power
-        unit_of_measurement: W
-        state_class: measurement
-        device_class: power
-        icon: "mdi:battery"
-        state: >
-          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-             - states('sensor.anker_solix_1_battery_charging_power') | float(0) }}
-
-      - name: "Anker Solix 2 Power"
-        unique_id: anker_solix_2_power
-        unit_of_measurement: W
-        state_class: measurement
-        device_class: power
-        icon: "mdi:battery"
-        state: >
-          {{ states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-             - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
-
-      - name: "Anker Total Power"
-        unique_id: anker_total_power
-        unit_of_measurement: W
-        state_class: measurement
-        device_class: power
-        icon: "mdi:battery"
-        state: >
-          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-             - states('sensor.anker_solix_1_battery_charging_power') | float(0)
-             + states('sensor.anker_solix_2_battery_discharging_power') | float(0)
-             - states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
-
-      - name: "Anker Total Discharging Power"
-        unique_id: anker_total_discharging_power
-        unit_of_measurement: W
-        state_class: measurement
-        device_class: power
-        icon: "mdi:battery-arrow-down"
-        state: >
-          {{ states('sensor.anker_solix_1_battery_discharging_power') | float(0)
-             + states('sensor.anker_solix_2_battery_discharging_power') | float(0) }}
-
-      - name: "Anker Total Charging Power"
-        unique_id: anker_total_charging_power
-        unit_of_measurement: W
-        state_class: measurement
-        device_class: power
-        icon: "mdi:battery-charging"
-        state: >
-          {{ states('sensor.anker_solix_1_battery_charging_power') | float(0)
-             + states('sensor.anker_solix_2_battery_charging_power') | float(0) }}
-
-      # ── Energy indication sensors ──
-      - name: "Anker Indication Available Energy"
-        unique_id: anker_indication_available_energy
-        unit_of_measurement: "kWh"
-        device_class: energy
-        icon: "mdi:lightning-bolt-circle"
-        state: >
-          {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-          {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-          {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
-          {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
-          {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
-          {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-          {% set eff = 0.95 %}
-          {% set usable1 = [([soc1, max_soc] | min) - min_soc, 0] | max %}
-          {% set usable2 = [([soc2, max_soc] | min) - min_soc, 0] | max %}
-          {{ ((usable1 / 100 * cap1 + usable2 / 100 * cap2) * eff) | round(2) }}
-        attributes:
-          available_without_loss: >
-            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-            {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
-            {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
-            {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
-            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-            {% set usable1 = [([soc1, max_soc] | min) - min_soc, 0] | max %}
-            {% set usable2 = [([soc2, max_soc] | min) - min_soc, 0] | max %}
-            {{ (usable1 / 100 * cap1 + usable2 / 100 * cap2) | round(2) }} kWh
-          usable_percentage: >
-            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-            {% set min_soc = states('input_number.anker_setting_min_soc') | float(10) %}
-            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-            {% set avg_soc = (soc1 + soc2) / 2 %}
-            {{ ([([avg_soc, max_soc] | min) - min_soc, 0] | max) | round(1) }} %
-
-      - name: "Anker Indication Required Energy"
-        unique_id: anker_indication_required_energy
-        unit_of_measurement: "kWh"
-        device_class: energy
-        icon: "mdi:lightning-bolt-circle"
-        state: >
-          {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-          {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-          {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
-          {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
-          {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-          {% set eff = 0.95 %}
-          {% set needed1 = [max_soc - [soc1, max_soc] | min, 0] | max %}
-          {% set needed2 = [max_soc - [soc2, max_soc] | min, 0] | max %}
-          {{ ((needed1 / 100 * cap1 + needed2 / 100 * cap2) / eff) | round(2) }}
-        attributes:
-          required_without_loss: >
-            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-            {% set cap1 = states('sensor.anker_solix_1_battery_capacity') | float(0) %}
-            {% set cap2 = states('sensor.anker_solix_2_battery_capacity') | float(0) %}
-            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-            {% set needed1 = [max_soc - [soc1, max_soc] | min, 0] | max %}
-            {% set needed2 = [max_soc - [soc2, max_soc] | min, 0] | max %}
-            {{ (needed1 / 100 * cap1 + needed2 / 100 * cap2) | round(2) }} kWh
-          required_percentage: >
-            {% set soc1 = states('sensor.anker_solix_1_soc') | float(0) %}
-            {% set soc2 = states('sensor.anker_solix_2_soc') | float(0) %}
-            {% set max_soc = states('input_number.anker_setting_max_soc') | float(100) %}
-            {% set avg_soc = (soc1 + soc2) / 2 %}
-            {{ ([max_soc - [avg_soc, max_soc] | min, 0] | max) | round(1) }} %
-
-      - name: "Anker Indication Remaining Discharge Time"
-        unique_id: anker_indication_remaining_discharge_time
-        icon: "mdi:clock-time-eight-outline"
-        state: >
-          {% set power = states('sensor.anker_total_power') | float(0) %}
-          {% set energy = states('sensor.anker_indication_available_energy') | float(0) %}
-          {% if power > 30 %}
-            {% set discharge_kw = power / 1000 %}
-            {% set hours = energy / discharge_kw %}
-            {% set total_minutes = (hours * 60) | int %}
-            {% set h = total_minutes // 60 %}
-            {% set m = total_minutes % 60 %}
-            {{ h }}h {{ m }}m
-          {% else %}
-            Not Discharging
-          {% endif %}
-
-      - name: "Anker Indication Remaining Charge Time"
-        unique_id: anker_indication_remaining_charge_time
-        icon: "mdi:clock-time-four-outline"
-        state: >
-          {% set power = states('sensor.anker_total_power') | float(0) %}
-          {% set energy = states('sensor.anker_indication_required_energy') | float(0) %}
-          {% if power < -30 %}
-            {% set charge_kw = (power | abs) / 1000 %}
-            {% if charge_kw > 0 and energy > 0 %}
-              {% set hours = energy / charge_kw %}
-              {% set total_minutes = (hours * 60) | int %}
-              {% set h = total_minutes // 60 %}
-              {% set m = total_minutes % 60 %}
-              {{ h }}h {{ m }}m
-            {% else %}
-              Unknown
-            {% endif %}
-          {% else %}
-            Not Charging
-          {% endif %}
+# ── Control app (pyscript) ──
+# All entity IDs the control reads and writes. The sensors under "sensors"
+# are published by the app (they replace the old template sensors, same IDs).
+pyscript:
+  apps:
+    anker_solix_control:
+      mode: input_select.anker_operation_mode
+      enabled: input_boolean.anker_setting_control_enabled
+      interval: input_number.anker_setting_control_interval
+      default_interval_s: 20          # used while the interval helper is unavailable
+      p1: sensor.p1_meter_power        # grid power in W, + import / - export
+      p1_timeout: input_number.anker_setting_p1_timeout
+      discharge_lead: input_select.anker_discharge_lead
+      charge_lead: input_select.anker_charge_lead
+      start_factor: 0.75               # damping on start (gielz)
+      balance_factor: 1.0              # factor while running (gielz)
+      idle_band_w: 30                  # below this the batteries count as idle
+      indication_efficiency: 0.95      # for the available/required energy sensors
+      settings:
+        start_discharging_at: input_number.anker_setting_start_discharging_at
+        start_charging_at: input_number.anker_setting_start_charging_at
+        discharge_buffer: input_number.anker_setting_discharge_buffer
+        charge_buffer: input_number.anker_setting_charge_buffer
+        min_soc: input_number.anker_setting_min_soc
+        max_soc: input_number.anker_setting_max_soc
+        hysteresis: input_number.anker_setting_soc_hysteresis
+      batteries:
+        - id: "1"
+          soc: sensor.anker_solix_1_soc
+          capacity: sensor.anker_solix_1_battery_capacity
+          charging: sensor.anker_solix_1_battery_charging_power
+          discharging: sensor.anker_solix_1_battery_discharging_power
+          flow: select.anker_solix_1_grid_flow
+          target: number.anker_solix_1_target_grid_power
+          quick_charge: input_number.anker_setting_quick_charge_power_1
+          quick_discharge: input_number.anker_setting_quick_discharge_power_1
+          smart_charge: input_number.anker_setting_smart_charge_power_1
+          smart_discharge: input_number.anker_setting_smart_discharge_power_1
+          power_sensor: sensor.anker_solix_1_power
+          device_min_soc: number.anker_solix_1_discharge_limit   # optional
+          device_max_soc: number.anker_solix_1_charging_limit    # optional
+        - id: "2"
+          soc: sensor.anker_solix_2_soc
+          capacity: sensor.anker_solix_2_battery_capacity
+          charging: sensor.anker_solix_2_battery_charging_power
+          discharging: sensor.anker_solix_2_battery_discharging_power
+          flow: select.anker_solix_2_grid_flow
+          target: number.anker_solix_2_target_grid_power
+          quick_charge: input_number.anker_setting_quick_charge_power_2
+          quick_discharge: input_number.anker_setting_quick_discharge_power_2
+          smart_charge: input_number.anker_setting_smart_charge_power_2
+          smart_discharge: input_number.anker_setting_smart_discharge_power_2
+          power_sensor: sensor.anker_solix_2_power
+          device_min_soc: number.anker_solix_2_discharge_limit   # optional
+          device_max_soc: number.anker_solix_2_charging_limit    # optional
+        # ── battery 3 ──
+        # - id: "3"
+        #   soc: sensor.anker_solix_3_soc
+        #   capacity: sensor.anker_solix_3_battery_capacity
+        #   charging: sensor.anker_solix_3_battery_charging_power
+        #   discharging: sensor.anker_solix_3_battery_discharging_power
+        #   flow: select.anker_solix_3_grid_flow
+        #   target: number.anker_solix_3_target_grid_power
+        #   quick_charge: input_number.anker_setting_quick_charge_power_3
+        #   quick_discharge: input_number.anker_setting_quick_discharge_power_3
+        #   smart_charge: input_number.anker_setting_smart_charge_power_3
+        #   smart_discharge: input_number.anker_setting_smart_discharge_power_3
+        #   power_sensor: sensor.anker_solix_3_power
+        #   device_min_soc: number.anker_solix_3_discharge_limit   # optional
+        #   device_max_soc: number.anker_solix_3_charging_limit    # optional
+      sensors:
+        status: sensor.anker_control_status
+        charging_mode: sensor.anker_charging_mode
+        total_power: sensor.anker_total_power
+        total_charging_power: sensor.anker_total_charging_power
+        total_discharging_power: sensor.anker_total_discharging_power
+        total_energy: sensor.anker_total_energy
+        total_capacity: sensor.anker_total_capacity
+        total_soc: sensor.anker_total_soc
+        available_energy: sensor.anker_indication_available_energy
+        required_energy: sensor.anker_indication_required_energy
+        remaining_discharge_time: sensor.anker_indication_remaining_discharge_time
+        remaining_charge_time: sensor.anker_indication_remaining_charge_time
 
 # ── Modbus sensors ──
 # Update host IP addresses to match your Anker devices

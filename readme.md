@@ -1,94 +1,128 @@
-first version of a Gielz inspired Anker Solix Max AC charging solution, utilizing 2 anker units in parallel.
-At this moment it is fixed to 2 batteries. If requested i will make it configurable, same with the entity and sensor names.
-
 # Anker Smart Control for Home Assistant
 
-Smart matching automation for **Anker SOLIX Solarbank Max AC** batteries. Automatically charges from solar surplus and discharges to cover house load, with SOC-based load sharing across multiple batteries.
+Smart matching control for **Anker SOLIX Solarbank Max AC** batteries (1, 2 or 3 units in parallel). Charges from solar surplus, discharges to cover house load, and shares the load across the batteries by SOC.
 
-Inspired by and based on the logic of [gielz/gielz1986](https://github.com/gielz/gielz1986) (Zendure Smart Control).
+The control runs as a [pyscript](https://github.com/custom-components/pyscript) app. The logic is based on the work of [Gielz1986](https://github.com/Gielz1986/Zendure-HA-zenSDK) (Zendure smart control).
+
+More detail:
+- [docs/functional.md](docs/functional.md) — what it does, modes, events, settings
+- [docs/technical.md](docs/technical.md) — code structure, data flow, app config, tests
 
 ---
 
 ## Features
 
-- **Smart Matching** — automatically charges from solar surplus and discharges to cover grid import
-- **Smart Charge Only / Smart Discharge Only** — single-direction modes
-- **Quick Charge / Quick Discharge** — immediate full-power modes
-- **SOC-based lead election** — highest SOC battery discharges first, lowest SOC charges first
-- **10% SOC hysteresis** — prevents constant battery swapping
-- **Dual battery threshold** — single battery handles small loads, both batteries activate in parallel for larger demand
-- **Anti-oscillation** — gielz-style start/balance/stop branches with 0.75 start factor
-- **Dashboard** — 4-tab ApexCharts dashboard with daily charts, 7-day history with brush, temperature monitoring
+- **Smart Matching**: charges from solar surplus and discharges to cover grid import.
+- **Smart Charge Only / Smart Discharge Only**: the same, but in one direction only.
+- **Quick Charge / Quick Discharge**: fixed power per battery.
+- **Standby / Manual**: batteries idle, or hands off.
+- **1–3 batteries**: set in the app config; nothing is hardcoded.
+- **Lead battery with SOC hysteresis**: the highest SOC leads discharge, the lowest leads charge. The lead fills up to its smart power limit before the next battery helps.
+- **Gielz start/balance/stop branches**: a 0.75 factor on start and 1.00 while running.
+- **Configurable control interval** (seconds), to match your P1 meter.
+- **P1 failsafe**: the batteries stop when the P1 meter has been unavailable longer than a configurable number of minutes.
+- **Unavailable battery**: it is left out of the control, and its share goes to the others. The totals (SOC, energy, capacity) then count only the available batteries.
+- **On/off switch** for the whole control.
+- **Writes only on change**: no repeated Modbus writes of the same value.
+- **Logbook events** for real changes only (start/stop, lead change, P1 lost/back, battery lost/back, control on/off), not every cycle.
+- **Status sensor with heartbeat**: `sensor.anker_control_status` is reported every cycle.
+- **Dashboard**: 4-tab ApexCharts dashboard.
 
 ---
 
 ## Requirements
 
-### Home Assistant integrations
-
 | Integration | Type | Purpose |
 |---|---|---|
 | [Anker SOLIX](https://www.home-assistant.io/integrations/anker_solix/) | Official HA | Battery sensors and controls |
-| [custom:apexcharts-card](https://github.com/RomRider/apexcharts-card) v2.2.3+ | HACS | All dashboard charts |
-| P1 / HomeWizard / any grid meter | Any | Grid power sensor |
-| GoodWe / SolarEdge / any solar inverter | Any (optional) | Solar chart only — remove if not applicable |
+| [pyscript](https://github.com/custom-components/pyscript) | HACS | Runs the control app |
+| [custom:apexcharts-card](https://github.com/RomRider/apexcharts-card) v2.2.3+ | HACS | Dashboard charts |
+| P1 / HomeWizard / any grid meter | Any | Grid power sensor (+ import, − export) |
+| GoodWe / SolarEdge / any solar inverter | Any (optional) | Solar chart only |
 
-### Anker hardware requirement
-
-Enable **Third-Party Control (Modbus TCP)** in the Anker app under your device settings. Without this, Home Assistant cannot read or write battery targets.
+Enable **Third-Party Control (Modbus TCP)** in the Anker app for each device.
 
 ---
 
 ## Files
 
-| File | Description |
-|---|---|
-| `anker_smart_control_package.yaml` | All helpers and template sensors — place in `packages/` |
-| `anker_smart_control_automation.yaml` | Smart matching automation — import via HA UI or `automations/` |
-| `anker_smart_control_dashboard.yaml` | Dashboard — import via HA dashboard editor |
-
+| File | Destination | Description |
+|---|---|---|
+| `anker_smart_control_package.yaml` | `packages/` | Helpers, app config, modbus sensors |
+| `pyscript/apps/anker_solix_control/__init__.py` | `pyscript/apps/anker_solix_control/` | Control app (Home Assistant side) |
+| `pyscript/modules/anker_solix_control_core.py` | `pyscript/modules/` | Control logic (pure Python, tested) |
+| `anker_dashboard.yaml` | paste in the dashboard raw editor | Dashboard |
+| `deploy.sh` | — | Copies the first three files into your config folder |
+| `tests/` | — | Unit tests: `python -m unittest discover tests` |
 
 ---
 
 ## Installation
 
-### 1. Install dependencies
+1. Install **pyscript** and **apexcharts-card** via HACS. Add `pyscript:` to `configuration.yaml` if it isn't there already. The app config itself lives in the package.
+2. Enable packages in `configuration.yaml`:
+   ```yaml
+   homeassistant:
+     packages:
+       anker_smart_control: !include packages/anker_smart_control_package.yaml
+   ```
+3. Copy the files: `./deploy.sh /path/to/config` on the HA host, or `./deploy.sh user@host:/config` over SSH. You can also copy the three files by hand.
+4. Adjust the app config in the package to your setup: the P1 sensor, the battery entity IDs, and battery 3 if you have one (see below). Also set the modbus IP addresses.
+5. Restart Home Assistant.
+6. Check the settings (see *Recommended initial values*). New helpers start at their minimum: interval 5 s, P1 timeout 1 min.
+7. Switch on `input_boolean.anker_setting_control_enabled`. It is **off** after the first install.
+8. Paste `anker_dashboard.yaml` in the dashboard raw configuration editor.
 
-Install **custom:apexcharts-card** via HACS → Frontend → search "ApexCharts Card".
+### Migrating from the automation version
 
-### 2. Enable packages in configuration.yaml
+The automation is replaced by the pyscript app. To migrate:
 
-```yaml
-homeassistant:
-  packages:
-    anker_smart_control: !include packages/anker_smart_control_package.yaml
-```
+1. **Delete the old automation** "Anker Smart Control" under Settings → Automations. Two controllers writing the same targets fight each other.
+2. Deploy and restart as above.
+3. The template sensors are now published by the app under the **same entity IDs**, so the dashboard and history keep working. The old template entities may remain in the entity registry as "no longer provided". Delete those in Settings → Entities if they block the ID. Check that `sensor.anker_total_power` updates after the restart.
+4. Switch on `input_boolean.anker_setting_control_enabled`.
 
-### 3. Copy package file
+### Behaviour changes compared to the automation
 
-Place `anker_smart_control_package.yaml` in your `config/packages/` folder. Create the folder if it doesn't exist.
-
-### 4. Import the automation
-
-In Home Assistant go to **Settings → Automations → ⋮ → Import automation** and paste the contents of `anker_smart_control_automation.yaml`.
-
-Alternatively place it in your `automations/` folder if you use `automation: !include_dir_merge_list automations/`.
-
-### 5. Import the dashboard
-
-In Home Assistant go to your dashboard → **Edit → ⋮ → Raw configuration editor** and paste the contents of `anker_smart_control_dashboard.yaml`.
-
-### 6. Restart Home Assistant
-
-After restarting, all helpers and template sensors will be created. Set the initial helper values as described in the Helper Reference section below.
+- **Smart Matching no longer stops its own run.** In the old automation the charge stop branch could cancel a running discharge, and the other way round. Stop and balance now look at the direction that is actually running.
+- **Stop when no battery has room left.** Discharging stops when all batteries are at the minimum SOC, and charging stops when all are at the maximum SOC. The Anker also stops by itself at its own limit, but the old automation kept the discharge target set. Each battery now uses the stricter of the helper and the device limit (`number.*_discharge_limit` / `*_charging_limit`), so a battery the device has cut off is no longer kept as lead.
+- **Load sharing is a waterfall over any number of batteries.** The lead runs up to its smart power limit; then the next battery (by SOC) takes the rest. This replaces the "above smart power 2, both run" threshold.
+- **The lead is updated the same way for charge and discharge.**
+- **Fixed modes are enforced.** Standby and Quick modes are checked every cycle. If a value was changed outside the control, it is put back.
+- **Target clamp.** Targets never exceed the `max` attribute of the device's target number, so an out-of-range setting is not rewritten every cycle.
 
 ---
 
 ## Configuration
 
-### Modbus configuration
+### App config
 
-The package includes Modbus TCP sensors for additional data not exposed by the official Anker integration. Update the IP addresses in `anker_smart_control_package.yaml` to match your devices:
+Everything the control reads and writes is listed under `pyscript: apps: anker_solix_control:` in the package. Entity IDs live only there, not in the code. See [docs/technical.md](docs/technical.md#6-app-config) for every key.
+
+### Number of batteries
+
+- **2 batteries**: the default.
+- **1 battery**: remove the second entry under `batteries:`.
+- **3 batteries**: uncomment the "battery 3" blocks in the package (the four power helpers and the `batteries:` entry). The lead selects already have option "3". On the dashboard, copy a Solix 2 block and rename it.
+
+### Control interval
+
+`input_number.anker_setting_control_interval`, in seconds. A change takes effect from the next cycle.
+
+| P1 meter | Updates | Interval |
+|---|---|---|
+| DSMR5 | every 1 s | 5–10 s |
+| DSMR4 | every 10 s | 20 s |
+
+An interval shorter than the meter's update period only reads the same value again. A change of operation mode or of the on/off switch acts immediately and does not wait for the interval.
+
+### P1 timeout
+
+`input_number.anker_setting_p1_timeout`, in minutes. While P1 is unavailable, the batteries keep their last setting. Once it has been unavailable longer than the timeout, the smart modes stop the batteries. When P1 comes back, control resumes. Quick, Standby and Manual do not use P1.
+
+### Modbus extras
+
+The package also has Modbus TCP sensors that the Anker integration does not expose. Set the IP addresses:
 
 ```yaml
 modbus:
@@ -98,479 +132,108 @@ modbus:
     host: 10.100.4.49  # ← your Solix 2 IP address
 ```
 
-Find your device IP addresses in the Anker app or your router's DHCP table.
-
-**Modbus TCP must be enabled** in the Anker app under your device settings → Third-Party Control before these sensors will work.
-
-The following registers are read per unit:
-
 | Register | Sensor | Interval |
 |---|---|---|
-| 10015 | State of Health (%) | 3600s |
-| 10156 | Battery temperature (°C) | 60s |
-| 10199 | Grid voltage (V) | 60s |
-| 10224 | Backup voltage (V) | 60s |
-| 10233 | Backup power (W) | 5s |
+| 10015 | State of Health (%) | 3600 s |
+| 10156 | Battery temperature (°C) | 60 s |
+| 10199 | Grid voltage (V) | 60 s |
+| 10224 | Backup voltage (V) | 60 s |
+| 10233 | Backup power (W) | 5 s |
 | 60003 | Backup reserve enabled (binary) | — |
 
-### Entity IDs to change
+### Dashboard entity IDs
 
-Two entity IDs need to match your setup:
-
-**Grid power sensor** — replace `sensor.p1_meter_power` with your grid meter entity in both the automation and the dashboard.
-- Must be positive when importing from grid, negative when exporting (solar surplus).
-- In the automation: search and replace all occurrences of `sensor.p1_meter_power`.
-- In the dashboard: search and replace all occurrences of `sensor.p1_meter_power`.
-
-**Solar power sensor** — replace `sensor.goodwe_pv_power` with your solar inverter entity in the dashboard only.
-- Used in the solar vs battery chart only.
-- Remove the solar chart entirely from the dashboard if you have no solar sensor.
-
-Search for `sensor.p1_meter_power` in both files to find all places that need updating. The dashboard also has `# ← CHANGE` comments to mark these locations.
-
-### Battery entity IDs
-
-The automation and dashboard assume your Anker batteries are named `anker_solix_1` and `anker_solix_2` by the integration. Check your actual entity IDs in **Developer Tools → States** and search for `anker_solix`.
-
-If your entities use different names (e.g. `anker_solix_e1600_1`), do a find-and-replace:
-- `anker_solix_1` → your Solix 1 entity prefix
-- `anker_solix_2` → your Solix 2 entity prefix
-
-### Single battery setup
-
-> ⚠️ **Single battery is not currently supported out of the box.** The automation has hardcoded references to both `anker_solix_1` and `anker_solix_2` throughout — removing sections is not sufficient. Running with one battery will cause errors when the automation tries to set targets on the non-existent second battery.
->
-> Single battery support is planned for a future release as part of the 1–3 battery configurability work.
+The dashboard uses `sensor.p1_meter_power` and `sensor.goodwe_pv_power` (solar chart). Replace them with your own entities, or remove the solar chart. The lines are marked with `# ← CHANGE`.
 
 ---
 
-## How it works
+## How it works (short)
 
-### Operating modes
+Every cycle the app reads P1, the batteries and the settings. It decides the targets per battery and writes only what differs: first `grid_flow`, then `target_grid_power`. Full description: [docs/functional.md](docs/functional.md).
 
-Switch modes via `input_select.anker_operation_mode` on the dashboard.
-
-**Standby** — automation sets both batteries to Grid Import at 0W. Batteries are idle.
-
-**Smart Matching** — the main mode. Every 20 seconds the automation:
-1. Reads grid power (`sensor.p1_meter_power`)
-2. Reads actual battery power output
-3. Calculates how much charge or discharge is needed
-4. Sets battery targets accordingly
-
-**Smart Discharge Only / Smart Charge Only** — same as Smart Matching but locked to one direction.
-
-**Quick Charge / Quick Discharge** — immediately sets both batteries to their configured maximum power. Useful for scheduled charge windows.
-
-**Manual** — automation stops. You control the batteries directly.
-
-### Smart Matching logic
-
-The automation uses three branches per direction (based on gielz):
-
-**Start** (battery idle, 0.75 factor) — fires when grid exceeds threshold and battery is not yet active. Uses 75% of calculated demand to avoid overshoot.
-
-**Balance** (battery active, 1.00 factor) — fires every 20 seconds while battery is running. Adjusts target power based on current grid reading.
-
-**Stop** — fires when demand drops to zero. Resets both batteries to Grid Import at 0W.
-
-### Lead battery election
-
-For discharge, the battery with the **highest SOC** leads. For charge, the battery with the **lowest SOC** leads.
-
-A battery only becomes lead when its SOC is at least `anker_setting_soc_hysteresis` percent more favorable than the current lead. This prevents constant swapping when SOC values are close.
-
-The lead is stored in `input_select.anker_discharge_lead` and `input_select.anker_charge_lead` — these are managed automatically.
-
-### Dual battery threshold
-
-Below `anker_setting_smart_discharge_power_2` (the smaller battery's max) — only the lead battery is active. Above this threshold — both batteries discharge in parallel, split proportionally by SOC.
-
-Same logic applies for charging — lead battery fills first, second battery handles the remainder above the threshold.
-
----
-
----
-
-## Automation Reference
-
-## Trigger interval
-
-The automation runs on a time pattern trigger. Adjust the interval to match your P1 meter update frequency.
-
-```yaml
-triggers:
-  - trigger: time_pattern
-    seconds: /20  # ← adjust this
-```
-
-| P1 meter type | Update frequency | Recommended interval |
-|---|---|---|
-| DSMR5 | Every 1 second | `/5` or `/10` |
-| DSMR4 | Every 10 seconds | `/20` |
-
-Setting the interval faster than your P1 update frequency does not improve accuracy — the automation will just read the same stale value multiple times per cycle. Setting it slower than your P1 update frequency means you may miss brief load spikes but reduces unnecessary writes to the battery.
-
----
-
-## Mode trigger
-
-In addition to the time pattern, the automation also triggers immediately on any change to `input_select.anker_operation_mode`. This ensures Quick Charge, Quick Discharge and Standby take effect instantly without waiting for the next cycle.
-
----
-
-## Automation mode
-
-The automation runs in `mode: restart`. Each new trigger cancels the previous run before starting fresh. This is intentional — it ensures the automation always works with the latest sensor values and never queues up stale calculations.
-
----
-
-## Trace storage
-
-```yaml
-trace:
-  stored_traces: 50
-```
-
-50 traces are stored for debugging. Each trace shows the full variable values and which branch fired. Useful for diagnosing unexpected behaviour — check via **Settings → Automations → Anker Smart Control → Traces**.
-
+| Mode | Behaviour |
+|---|---|
+| Standby | All batteries charge at 0 W (idle) |
+| Smart Matching | Charge on surplus, discharge on import |
+| Smart Discharge Only | Discharge only |
+| Smart Charge Only | Charge only |
+| Quick Charge | Charge at the quick charge power per battery |
+| Quick Discharge | Discharge at the quick discharge power per battery |
+| Manual | Stop once on entering, then hands off |
 
 ---
 
 ## Known limitations
 
-- **Target power cap** — the Anker integration may report a lower `max` on `number.anker_solix_X_target_grid_power` than the physical spec (e.g. 2500W instead of 3250W). Check Developer Tools → States for the actual device limit and set your power helpers accordingly.
-- **20-second update interval** — the automation runs every 20 seconds. With a slow P1 meter (10-second updates) there can be a brief lag between grid changes and battery response.
-- **Setting target to 0W does not stop the Anker** — unlike Zendure, the Anker only limits power to 0W but stays active. The automation handles this with explicit stop branches that switch `grid_flow` back to `charge` mode.
-- **AC-side sensors only** — the Anker integration exposes only AC-side power sensors. DC-side power is not available, so real-time efficiency calculation is not possible.
-- **SOC in 1% increments** — the Anker reports SOC in whole percentages, which limits hysteresis precision.
+- **Setting the target to 0 W does not stop the Anker.** It only limits power. Stopping therefore also sets `grid_flow` to `charge` at 0 W.
+- **AC-side sensors only.** DC power is not exposed, so efficiency is not measured; the indication sensors use a fixed 95 %, set in the app config.
+- **SOC in whole percents.** This limits how fine the hysteresis can be.
 
 ---
 
 ## Recommended initial values
 
-See the Helper Reference section below for full documentation. Quick start values:
-
-| Setting | Value |
+| Helper | Value |
 |---|---|
-| Start discharging at | 100 W |
-| Start charging at | -300 W |
-| Discharge buffer | 5 W |
-| Charge buffer | 50 W |
-| Minimum SOC | 10 % |
-| Maximum SOC | 100 % |
-| SOC hysteresis | 10 % |
-| Smart / Quick power limits | Set to your device's actual hardware max |
-
----
-
----
-
-## Helper Reference
-
-This document describes all input helpers created by `anker_smart_control_package.yaml` and their recommended initial values.
-
----
-
-## Input Selects
-
-### `input_select.anker_operation_mode`
-Controls the operating mode of the automation.
-
-| Option | Description |
-|---|---|
-| `Standby` | Batteries idle, no charge or discharge |
-| `Smart Matching` | Automatic charge and discharge based on grid power |
-| `Smart Discharge Only` | Only discharge when grid is importing |
-| `Smart Charge Only` | Only charge from solar surplus |
-| `Quick Charge` | Charge at configured max power immediately |
-| `Quick Discharge` | Discharge at configured max power immediately |
-| `Manual` | No automation — manual control only |
-
-**Default:** `Standby`
-
----
-
-### `input_select.anker_discharge_lead`
-Tracks which battery is currently leading discharge. Managed automatically by the automation — do not set manually.
-
-The lead battery is the one with the **highest SOC**. It will only switch when the other battery's SOC is at least `anker_setting_soc_hysteresis` percent higher.
-
-| Option | Description |
-|---|---|
-| `1` | Solix 1 is discharge lead |
-| `2` | Solix 2 is discharge lead |
-
-**Default:** `1`
-
----
-
-### `input_select.anker_charge_lead`
-Tracks which battery is currently leading charge. Managed automatically by the automation — do not set manually.
-
-The lead battery is the one with the **lowest SOC**. Same hysteresis logic as discharge lead.
-
-| Option | Description |
-|---|---|
-| `1` | Solix 1 is charge lead |
-| `2` | Solix 2 is charge lead |
-
-**Default:** `1`
-
----
-
-## Smart Matching Thresholds
-
-### `input_number.anker_setting_start_discharging_at`
-Grid import level (W) above which Smart Matching will start discharging.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 1000 |
-| Step | 10 |
-| **Recommended** | **100** |
-
-The battery will only start discharging when grid import exceeds this threshold. Higher values mean the battery waits longer before activating, reducing unnecessary cycling on small loads.
-
----
-
-### `input_number.anker_setting_start_charging_at`
-Grid export level (W, negative) below which Smart Matching will start charging from solar surplus.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | -1000 – 0 |
-| Step | 10 |
-| **Recommended** | **-300** |
-
-The battery will only start charging when grid export exceeds this threshold. A value of -300 means at least 300W of solar surplus before charging starts.
-
----
-
-### `input_number.anker_setting_discharge_buffer`
-Buffer (W) subtracted from discharge target to prevent slight grid export during discharge.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 200 |
-| Step | 5 |
-| **Recommended** | **5** |
-
-Keeps a small margin so the battery doesn't accidentally export to the grid while trying to match consumption.
-
----
-
-### `input_number.anker_setting_charge_buffer`
-Buffer (W) subtracted from charge target to prevent slight grid import during solar charging.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 200 |
-| Step | 5 |
-| **Recommended** | **50** |
-
-Keeps a margin so the battery doesn't accidentally pull from the grid while absorbing solar surplus.
-
----
-
-## SOC Limits
-
-### `input_number.anker_setting_min_soc`
-Minimum allowed State of Charge (%). The automation will stop discharging when any battery reaches this level.
-
-| Property | Value |
-|---|---|
-| Unit | % |
-| Range | 0 – 100 |
-| Step | 1 |
-| **Recommended** | **10** |
-
-Setting this too low may reduce battery longevity. Anker recommends not discharging below 10%.
-
----
-
-### `input_number.anker_setting_max_soc`
-Maximum allowed State of Charge (%). The automation will stop charging when any battery reaches this level.
-
-| Property | Value |
-|---|---|
-| Unit | % |
-| Range | 0 – 100 |
-| Step | 1 |
-| **Recommended** | **100** |
-
-Can be set lower (e.g. 90%) to preserve battery longevity if daily cycling is heavy.
-
----
-
-### `input_number.anker_setting_soc_hysteresis`
-SOC difference (%) required before the lead battery switches to another unit.
-
-| Property | Value |
-|---|---|
-| Unit | % |
-| Range | 0 – 30 |
-| Step | 1 |
-| **Recommended** | **10** |
-
-Prevents constant switching between batteries when SOC values are close. A battery only becomes lead when its SOC is at least this many percent higher (discharge) or lower (charge) than the current lead.
-
----
-
-## Smart Mode Power Limits
-
-Maximum power the automation may set per battery in Smart Matching modes. Set these to the actual hardware maximum of each unit.
-
-### `input_number.anker_setting_smart_discharge_power_1`
-Maximum discharge power for Solix 1 in Smart Matching / Smart Discharge Only.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_smart_discharge_power_2`
-Maximum discharge power for Solix 2 in Smart Matching / Smart Discharge Only.
-
-Also used as the **dual battery threshold** — below this wattage only the lead battery discharges; above it both batteries discharge in parallel.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_smart_charge_power_1`
-Maximum charge power for Solix 1 in Smart Matching / Smart Charge Only.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_smart_charge_power_2`
-Maximum charge power for Solix 2 in Smart Matching / Smart Charge Only.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-## Quick Mode Power Limits
-
-Maximum power used when Quick Charge or Quick Discharge mode is activated. These are applied immediately on mode change.
-
-### `input_number.anker_setting_quick_charge_power_1`
-Charge power for Solix 1 in Quick Charge mode.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_quick_charge_power_2`
-Charge power for Solix 2 in Quick Charge mode.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_quick_discharge_power_1`
-Discharge power for Solix 1 in Quick Discharge mode.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-### `input_number.anker_setting_quick_discharge_power_2`
-Discharge power for Solix 2 in Quick Discharge mode.
-
-| Property | Value |
-|---|---|
-| Unit | W |
-| Range | 0 – 3450 |
-| Step | 50 |
-| **Recommended** | **3450** (or actual device max) |
-
----
-
-## Recommended Initial Values Summary
-
-| Helper | Recommended Value |
-|---|---|
+| `anker_setting_control_interval` | 20 s (DSMR4) / 5–10 s (DSMR5) |
+| `anker_setting_p1_timeout` | 2 min |
 | `anker_setting_start_discharging_at` | 100 W |
-| `anker_setting_start_charging_at` | -300 W |
+| `anker_setting_start_charging_at` | −300 W |
 | `anker_setting_discharge_buffer` | 5 W |
 | `anker_setting_charge_buffer` | 50 W |
 | `anker_setting_min_soc` | 10 % |
 | `anker_setting_max_soc` | 100 % |
 | `anker_setting_soc_hysteresis` | 10 % |
-| `anker_setting_smart_discharge_power_1` | device max W |
-| `anker_setting_smart_discharge_power_2` | device max W |
-| `anker_setting_smart_charge_power_1` | device max W |
-| `anker_setting_smart_charge_power_2` | device max W |
-| `anker_setting_quick_discharge_power_1` | device max W |
-| `anker_setting_quick_discharge_power_2` | device max W |
-| `anker_setting_quick_charge_power_1` | device max W |
-| `anker_setting_quick_charge_power_2` | device max W |
+| `anker_setting_smart_*_power_N` | device max W |
+| `anker_setting_quick_*_power_N` | device max W |
 
-> **Note on device max:** Check `number.anker_solix_X_target_grid_power` in Developer Tools → States for the `max` attribute to find the actual hardware limit reported by your device. This may differ from the spec sheet.
+> **Device max:** the `max` attribute of `number.anker_solix_N_target_grid_power` (Developer Tools → States) is the limit the device accepts. It may differ from the spec sheet.
 
 ---
 
-## Template Sensors (auto-generated, no configuration needed)
+## Helper reference
 
-These sensors are created by the package and used internally by the automation and dashboard. No configuration required.
+| Helper | Unit | Range | Meaning |
+|---|---|---|---|
+| `input_boolean.anker_setting_control_enabled` | — | on/off | Control on/off. Switching it off stops the batteries once and then leaves them alone. |
+| `input_select.anker_operation_mode` | — | 7 modes | See the mode table above |
+| `input_select.anker_discharge_lead` | — | 1–3 | Current discharge lead; managed by the control |
+| `input_select.anker_charge_lead` | — | 1–3 | Current charge lead; managed by the control |
+| `input_number.anker_setting_control_interval` | s | 5–120 | Time between control cycles |
+| `input_number.anker_setting_p1_timeout` | min | 1–60 | How long P1 may be unavailable before the batteries stop |
+| `input_number.anker_setting_start_discharging_at` | W | 0–1000 | Grid import above which discharging starts |
+| `input_number.anker_setting_start_charging_at` | W | −1000–0 | Grid export below which charging starts |
+| `input_number.anker_setting_discharge_buffer` | W | 0–200 | Margin kept on discharge, to avoid exporting |
+| `input_number.anker_setting_charge_buffer` | W | 0–200 | Margin kept on charge, to avoid importing |
+| `input_number.anker_setting_min_soc` | % | 0–100 | A battery doesn't discharge at or below this |
+| `input_number.anker_setting_max_soc` | % | 0–100 | A battery doesn't charge at or above this |
+| `input_number.anker_setting_soc_hysteresis` | % | 0–30 | SOC difference needed to switch lead |
+| `input_number.anker_setting_smart_discharge_power_N` | W | 0–3450 | Max discharge per battery in the smart modes |
+| `input_number.anker_setting_smart_charge_power_N` | W | 0–3450 | Max charge per battery in the smart modes |
+| `input_number.anker_setting_quick_discharge_power_N` | W | 0–3450 | Discharge power per battery in Quick Discharge |
+| `input_number.anker_setting_quick_charge_power_N` | W | 0–3450 | Charge power per battery in Quick Charge |
+
+## Sensors published by the app
 
 | Sensor | Description |
 |---|---|
-| `sensor.anker_charging_mode` | `Charging` / `Discharging` / `Standby` based on actual power |
-| `sensor.anker_solix_1_power` | Signed power Solix 1 (positive = discharge, negative = charge) |
-| `sensor.anker_solix_2_power` | Signed power Solix 2 |
-| `sensor.anker_total_power` | Combined signed power both batteries |
-| `sensor.anker_total_discharging_power` | Total discharge watts |
-| `sensor.anker_total_charging_power` | Total charge watts |
-| `sensor.anker_indication_available_energy` | Estimated kWh available for discharge (incl. 95% efficiency) |
-| `sensor.anker_indication_required_energy` | Estimated kWh needed to fully charge (incl. 95% efficiency) |
-| `sensor.anker_indication_remaining_discharge_time` | Estimated time until minimum SOC at current discharge rate |
-| `sensor.anker_indication_remaining_charge_time` | Estimated time until maximum SOC at current charge rate |
+| `sensor.anker_control_status` | `off`, `idle`, `charging`, `discharging`, `standby`, `manual`, `quick charge`, `quick discharge`, `failsafe`, `no battery` or `invalid settings`. Reported every cycle (heartbeat). |
+| `sensor.anker_charging_mode` | `Charging` / `Discharging` / `Standby` from actual power (30 W band) |
+| `sensor.anker_solix_N_power` | Signed power per battery (+ discharge, − charge) |
+| `sensor.anker_total_power` | Signed power of the available batteries |
+| `sensor.anker_total_charging_power` / `_discharging_power` | Total charge / discharge W |
+| `sensor.anker_total_soc` | Capacity-weighted SOC of the available batteries |
+| `sensor.anker_total_energy` | Stored kWh of the available batteries. Attributes: battery count and summed quick/smart powers. |
+| `sensor.anker_total_capacity` | kWh capacity of the available batteries |
+| `sensor.anker_indication_available_energy` | kWh above min SOC × efficiency |
+| `sensor.anker_indication_required_energy` | kWh up to max SOC ÷ efficiency |
+| `sensor.anker_indication_remaining_discharge_time` | Time to min SOC at the current power |
+| `sensor.anker_indication_remaining_charge_time` | Time to max SOC at the current power |
 
+The totals are the interface for an energy planner. When a battery is unavailable, they count only the batteries that remain.
 
 ---
 
 ## Credits
 
-Smart matching logic based on the excellent work of [gielz/gielz1986](https://github.com/gielz/gielz1986) — the original Zendure Smart Control for Home Assistant.
+The smart matching logic is based on the work of **Gielz1986**: [Zendure-HA-zenSDK](https://github.com/Gielz1986/Zendure-HA-zenSDK), the Zendure smart control for Home Assistant.
