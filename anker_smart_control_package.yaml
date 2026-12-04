@@ -17,6 +17,10 @@ input_boolean:
     name: Anker - Control enabled
     icon: "mdi:power"
 
+  anker_setting_help:
+    name: Anker - Show help
+    icon: "mdi:help-circle-outline"
+
 input_select:
   anker_operation_mode:
     name: Anker - Operation Mode

@@ -171,3 +171,4 @@ pyscript reloads the app and module by itself. Package changes need a YAML reloa
   - full standby after a delay;
   - 5 s default interval.
 - **Dashboard**: battery 3 cards are not in the dashboard; copy the Solix 2 blocks.
+- **Dynamic batteries** (wish): configure only the device names and derive the entity IDs, helpers and dashboard cards from them. Today each battery is a block in the app config plus four power helpers.

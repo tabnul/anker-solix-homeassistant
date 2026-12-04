@@ -1,6 +1,6 @@
 # ─────────────────────────────────────────────────────────────
 # Anker Smart Control Dashboard
-# Compatible with: anker_smart_control_package.yaml + anker_smart_control_automation.yaml
+# Compatible with: anker_smart_control_package.yaml (pyscript control)
 #
 # REQUIRED: Update these entity IDs to match your setup:
 #   - sensor.p1_meter_power        → your P1/grid power sensor (positive=import, negative=export)
@@ -781,9 +781,38 @@ views:
                 secondary_info: last-changed
               - entity: sensor.anker_control_status
                 name: Control status
-                secondary_info: last-updated
+                secondary_info: last-changed
+              - entity: input_boolean.anker_setting_help
+                name: Show help
             show_header_toggle: false
             state_color: false
+
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: |
+              **Operation modes**
+              - **Standby:** all batteries at 0 W.
+              - **Smart Matching:** charge on export, discharge on import; the grid stays near 0 W.
+              - **Smart Discharge Only / Smart Charge Only:** only that half of Smart Matching.
+              - **Quick Charge / Quick Discharge:** fixed power per battery (Settings → Quick Mode Power).
+              - **Manual:** stop once, then the control writes nothing; set the batteries yourself.
+
+              The planner (or you) sets the mode; this control carries it out.
+
+              **Control status**
+              - **off:** control switched off.
+              - **discharging / charging:** a smart mode is discharging or charging.
+              - **idle:** a smart mode with nothing to do (grid within the start thresholds).
+              - **standby / manual / quick charge / quick discharge:** the fixed modes.
+              - **failsafe:** grid meter (P1) unavailable too long; batteries stopped.
+              - **no battery:** all batteries unavailable.
+              - **invalid settings:** a setting helper is unavailable.
+
+              Starts, stops and lead changes appear in the logbook below; normal balancing steps don't.
 
           - type: entities
             show_header_toggle: false
@@ -1279,12 +1308,53 @@ views:
 
           - type: entities
             entities:
+              - entity: input_boolean.anker_setting_help
+                name: Show help
+
+          - type: entities
+            entities:
               - entity: input_boolean.anker_setting_control_enabled
                 name: Control enabled
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              **On:** the control sets the watts per battery every interval, following the operation mode.
+              **Off:** the batteries are stopped once (charge, 0 W), then nothing is written.
+              Turning it on acts like a mode change: smart modes stop once and then start cleanly.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_control_interval
                 name: Interval (DSMR5 5-10 s, DSMR4 20 s)
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Seconds between two control cycles. Match it to how often your P1 meter updates:
+              faster than the meter only repeats the same reading. A mode change acts at once,
+              without waiting for the interval. A change here takes effect at the next cycle.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_p1_timeout
                 name: Stop after P1 unavailable
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              When the grid meter (P1) is unavailable, the smart modes first keep the last setting.
+              After this many minutes all batteries stop (failsafe). They resume when P1 is back.
+              Quick Charge, Quick Discharge and Standby don't use P1 and keep running.
 
           - type: heading
             icon: ""
@@ -1340,12 +1410,58 @@ views:
             entities:
               - entity: input_number.anker_setting_start_discharging_at
                 name: Start Discharging At
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Grid import (W) at which discharging starts, when the batteries are idle.
+              Higher means short peaks (kettle, oven) are left to the grid.
+              The start is damped (75 % of the need) to prevent overshoot.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_start_charging_at
                 name: Start Charging At
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Grid export (negative W) at which charging starts, when the batteries are idle.
+              -300 means: start charging once more than 300 W goes to the grid.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_discharge_buffer
                 name: Discharge Buffer
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              While discharging, the control aims for this much import (W) instead of exactly 0.
+              A small buffer prevents the battery from feeding power back to the grid.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_charge_buffer
                 name: Charge Buffer
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              While charging, the control leaves this much export (W) unused instead of charging
+              every last watt. A buffer prevents charging from the grid when solar dips.
 
           - type: heading
             icon: ""
@@ -1356,10 +1472,44 @@ views:
             entities:
               - entity: input_number.anker_setting_min_soc
                 name: Minimum SOC
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              A battery stops discharging at this SOC (%). If the device's own discharge limit
+              (Anker app) is higher, that one counts. Also used for Available Energy.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_max_soc
                 name: Maximum SOC
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              A battery stops charging at this SOC (%). If the device's own charge limit
+              (Anker app) is lower, that one counts. Also used for Required Energy.
+
+          - type: entities
+            entities:
               - entity: input_number.anker_setting_soc_hysteresis
                 name: SOC Hysteresis
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              The lead battery takes the load first: the highest SOC when discharging,
+              the lowest when charging. Another battery only takes over the lead when it is
+              at least this many % better. This prevents the lead from flipping back and forth.
 
       - type: grid
         cards:
@@ -1378,6 +1528,16 @@ views:
                 name: Smart Charge Power Solix 1
               - entity: input_number.anker_setting_smart_charge_power_2
                 name: Smart Charge Power Solix 2
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Maximum power (W) per battery in the smart modes. The lead battery takes the need
+              up to its maximum; the next battery takes the rest. Lower values spread the load
+              over the batteries sooner.
 
           - type: heading
             icon: ""
@@ -1394,6 +1554,15 @@ views:
                 name: Quick Discharge Power Solix 1
               - entity: input_number.anker_setting_quick_discharge_power_2
                 name: Quick Discharge Power Solix 2
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Fixed power (W) per battery in Quick Charge and Quick Discharge, regardless of the grid.
+              Capped at the device maximum. Quick Charge can draw from the grid.
 
     cards: []
     dense_section_placement: false

@@ -196,6 +196,7 @@ Every cycle the app reads P1, the batteries and the settings. It decides the tar
 | Helper | Unit | Range | Meaning |
 |---|---|---|---|
 | `input_boolean.anker_setting_control_enabled` | — | on/off | Control on/off. Switching it off stops the batteries once and then leaves them alone. |
+| `input_boolean.anker_setting_help` | — | on/off | Shows the help texts on the dashboard |
 | `input_select.anker_operation_mode` | — | 7 modes | See the mode table above |
 | `input_select.anker_discharge_lead` | — | 1–3 | Current discharge lead; managed by the control |
 | `input_select.anker_charge_lead` | — | 1–3 | Current charge lead; managed by the control |
