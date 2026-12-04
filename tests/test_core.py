@@ -158,5 +158,28 @@ class Totals(unittest.TestCase):
         self.assertIsNone(core.duration(1.5, 0))
 
 
+class WriteSteps(unittest.TestCase):
+    def test_direction_change_zeroes_target_first(self):
+        # Stop of a running discharge: 0 before the flip, so 500 W never runs as charge.
+        self.assertEqual(core.write_steps("discharge", 500, "charge", 0),
+                         [("target", 0), ("flow", "charge")])
+        self.assertEqual(core.write_steps("discharge", 500, "charge", 750),
+                         [("target", 0), ("flow", "charge"), ("target", 750)])
+
+    def test_direction_change_from_zero(self):
+        self.assertEqual(core.write_steps("discharge", 0, "charge", 750),
+                         [("flow", "charge"), ("target", 750)])
+
+    def test_same_direction_only_target(self):
+        self.assertEqual(core.write_steps("discharge", 500, "discharge", 800), [("target", 800)])
+        self.assertEqual(core.write_steps("charge", 0, "charge", 0), [])
+
+    def test_force_writes_everything(self):
+        self.assertEqual(core.write_steps("charge", 0, "charge", 0, force=True),
+                         [("target", 0), ("flow", "charge")])
+        self.assertEqual(core.write_steps("charge", 0, "discharge", 600, force=True),
+                         [("target", 0), ("flow", "discharge"), ("target", 600)])
+
+
 if __name__ == "__main__":
     unittest.main()
