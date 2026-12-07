@@ -221,6 +221,20 @@ def write_steps(cur_flow, cur_target, flow, watt, force=False):
 
 
 @pyscript_compile  # noqa: F821
+def out_of_sync(b, band):
+    """True when the battery runs against its command: power above the idle band
+    while the target is 0, or in the direction opposite to grid_flow.
+    The glue then forces a rewrite, because HA's state no longer reflects the device."""
+    if not b["available"]:
+        return False
+    if b["target"] == 0:
+        return b["charging"] > band or b["discharging"] > band
+    if b["flow"] == "charge":
+        return b["discharging"] > band
+    return b["charging"] > band
+
+
+@pyscript_compile  # noqa: F821
 def totals(batteries, min_soc, max_soc, efficiency):
     """Aggregate figures over the available batteries (those with SOC and capacity).
 

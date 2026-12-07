@@ -91,7 +91,8 @@ A battery counts as unavailable when its SOC, charging power, discharging power 
 Two exceptions:
 
 - **First write after a start:** after a restart, the Anker integration shows charge/0 whatever the battery is actually doing. So the first write per battery after a start, or after the battery was unavailable, writes everything.
-- **Direction change:** when the integration's `grid_flow` changes, it immediately resends the old wattage with the new direction. So on a direction change, the control first sets the target to 0, then `grid_flow`, then the new target. This way a discharge of 500 W never briefly turns into a 500 W charge.
+- **Direction change:** when the integration's `grid_flow` changes, it immediately resends the old wattage with the new direction. So on a direction change, the control first sets the target to 0, then `grid_flow`, then the new target. This way a discharge of 500 W never briefly turns into a 500 W charge. Every write waits until the integration has finished, so its own rewrite cannot overtake the next step.
+- **Self-heal:** if a battery runs against its command, everything is written again. That means more power than the idle band while the target is 0, or power in the opposite direction.
 
 ## 6. Status, heartbeat and logbook
 
