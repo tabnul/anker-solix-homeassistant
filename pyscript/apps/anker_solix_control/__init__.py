@@ -96,20 +96,27 @@ def _helpers_ok(bats):
 def _write(bats, targets):
     """Write grid_flow and target in the order of core.write_steps; skip what matches.
 
-    The first write per battery after a start (or after it was unavailable) is forced,
-    because the integration then shows charge/0 whatever the device is doing.
+    Forced (everything written) when:
+    - it is the first write per battery after a start, or after it was unavailable,
+      because the integration then shows charge/0 whatever the device is doing;
+    - the battery runs against its command (core.out_of_sync).
     Returns the number of writes, so events are only logged when something changed.
     """
     by_id = {b["id"]: (b, cfg) for b, cfg in zip(bats, CFG["batteries"])}
+    band = float(CFG["idle_band_w"])
     writes = 0
     for bid, (flow, watt) in targets.items():
         b, cfg = by_id[bid]
-        force = bid not in _state["synced"]
+        force = bid not in _state["synced"] or core.out_of_sync(b, band)
         for kind, value in core.write_steps(b["flow"], b["target"], flow, watt, force):
+            # blocking: the integration's grid_flow handler rewrites the setpoint itself;
+            # without waiting, that rewrite can land after our next write.
             if kind == "flow":
-                service.call("select", "select_option", entity_id=cfg["flow"], option=value)
+                service.call("select", "select_option", entity_id=cfg["flow"], option=value,
+                             blocking=True)
             else:
-                service.call("number", "set_value", entity_id=cfg["target"], value=value)
+                service.call("number", "set_value", entity_id=cfg["target"], value=value,
+                             blocking=True)
             writes += 1
         _state["synced"].add(bid)
     return writes
