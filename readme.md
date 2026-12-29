@@ -89,7 +89,7 @@ The automation is replaced by the pyscript app. To migrate:
 - **Load sharing is a waterfall over any number of batteries.** The lead runs up to its smart power limit; then the next battery (by SOC) takes the rest. This replaces the "above smart power 2, both run" threshold.
 - **The lead is updated the same way for charge and discharge.**
 - **Fixed modes are enforced.** Standby and Quick modes are checked every cycle. If a value was changed outside the control, it is put back.
-- **Target clamp.** Targets never exceed the `max` attribute of the device's target number, so an out-of-range setting is not rewritten every cycle.
+- **Target clamp.** Targets never exceed the `max` attribute of the device's target number, so an out-of-range setting is not rewritten every cycle. Since Anker integration 1.6.0 that `max` is a fixed 99999, so the power helpers are the real limit.
 
 ---
 
@@ -187,7 +187,7 @@ Every cycle the app reads P1, the batteries and the settings. It decides the tar
 | `anker_setting_smart_*_power_N` | device max W |
 | `anker_setting_quick_*_power_N` | device max W |
 
-> **Device max:** the `max` attribute of `number.anker_solix_N_target_grid_power` (Developer Tools → States) is the limit the device accepts. It may differ from the spec sheet.
+> **Device max:** use the maximum charge and discharge power from the specifications of your battery. Since Anker integration 1.6.0, the `max` attribute of `number.anker_solix_N_target_grid_power` is a fixed 99999 and no longer shows the limit of the device, so the control does not correct a value that is too high.
 
 ---
 

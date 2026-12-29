@@ -174,6 +174,11 @@ class WriteSteps(unittest.TestCase):
         self.assertEqual(core.write_steps("discharge", 500, "discharge", 800), [("target", 800)])
         self.assertEqual(core.write_steps("charge", 0, "charge", 0), [])
 
+    def test_idle_battery_stays_idle_without_direction_write(self):
+        # Integration 1.6.0+ always shows 0 W as charge, whatever direction was written.
+        self.assertEqual(core.write_steps("charge", 0, "discharge", 0), [])
+        self.assertEqual(core.write_steps("discharge", 0, "charge", 0), [])
+
     def test_out_of_sync(self):
         # The 2026-12-07 case: HA says charge/0, the device charges at 3250 W.
         self.assertTrue(core.out_of_sync(bat("1", charging=3250), 30))
@@ -186,6 +191,8 @@ class WriteSteps(unittest.TestCase):
     def test_force_writes_everything(self):
         self.assertEqual(core.write_steps("charge", 0, "charge", 0, force=True),
                          [("target", 0), ("flow", "charge")])
+        self.assertEqual(core.write_steps("charge", 0, "discharge", 0, force=True),
+                         [("target", 0), ("flow", "discharge")])
         self.assertEqual(core.write_steps("charge", 0, "discharge", 600, force=True),
                          [("target", 0), ("flow", "discharge"), ("target", 600)])
 

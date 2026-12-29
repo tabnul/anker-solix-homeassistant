@@ -203,12 +203,16 @@ def write_steps(cur_flow, cur_target, flow, watt, force=False):
     - The integration rewrites the setpoint with the new sign as soon as grid_flow
       changes, so on a direction change the target goes to 0 first. Otherwise the
       old wattage would briefly run in the wrong direction.
-    - force: the current state is not trusted (the integration forgets direction and
-      setpoint on a restart), so everything is written.
+    - Idle and staying idle (target 0 -> 0): nothing to write. Direction has no meaning
+      at 0 W, and the integration (1.6.0+) always shows it as charge, so writing
+      "discharge" would repeat every cycle.
+    - force: the current state is not trusted, so everything is written.
     """
     watt = int(watt)
     if force:
         cur_flow, cur_target = None, None
+    if cur_target is not None and int(cur_target) == 0 and watt == 0:
+        return []
     steps = []
     if cur_flow != flow:
         if cur_target is None or int(cur_target) != 0:
