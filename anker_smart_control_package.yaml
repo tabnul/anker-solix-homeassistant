@@ -132,6 +132,25 @@ input_number:
     icon: "mdi:swap-horizontal"
     mode: box
 
+  # ── Load sharing (smart modes) ──
+  anker_setting_share_at:
+    name: Anker - Next battery joins above (%)
+    min: 50
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    icon: "mdi:call-split"
+    mode: box
+
+  anker_setting_share_until:
+    name: Anker - Extra battery leaves below (%)
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: "%"
+    icon: "mdi:call-merge"
+    mode: box
+
   # ── Quick Charge power per battery ──
   anker_setting_quick_charge_power_1:
     name: Anker 1 - Quick charge power (W)
@@ -271,6 +290,8 @@ pyscript:
         min_soc: input_number.anker_setting_min_soc
         max_soc: input_number.anker_setting_max_soc
         hysteresis: input_number.anker_setting_soc_hysteresis
+        share_at: input_number.anker_setting_share_at
+        share_until: input_number.anker_setting_share_until
       batteries:
         - id: "1"
           soc: sensor.anker_solix_1_soc

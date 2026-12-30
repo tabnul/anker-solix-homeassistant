@@ -1535,9 +1535,26 @@ views:
                 entity: input_boolean.anker_setting_help
                 state: "on"
             content: >-
-              Maximum power (W) per battery in the smart modes. The lead battery takes the need
-              up to its maximum; the next battery takes the rest. Lower values spread the load
-              over the batteries sooner.
+              Maximum power (W) per battery in the smart modes. When several batteries run, they
+              divide the load in proportion to these values.
+
+          - type: entities
+            entities:
+              - entity: input_number.anker_setting_share_at
+                name: Next Battery Joins Above
+              - entity: input_number.anker_setting_share_until
+                name: Extra Battery Leaves Below
+          - type: markdown
+            text_only: true
+            visibility:
+              - condition: state
+                entity: input_boolean.anker_setting_help
+                state: "on"
+            content: >-
+              Both in % of the smart power of one battery (with three: of those already running).
+              Above the first value the next battery joins and they share the load. Below the
+              second value the lead continues alone. Keep a wide gap (for example 80 and 50),
+              so a battery does not switch on and off when the load moves around one point.
 
           - type: heading
             icon: ""

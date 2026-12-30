@@ -98,7 +98,7 @@ def _write(bats, targets):
 
     Forced (everything written) when:
     - it is the first write per battery after a start, or after it was unavailable,
-      because the integration then shows charge/0 whatever the device is doing;
+      because HA's state may not reflect the device yet;
     - the battery runs against its command (core.out_of_sync).
     Returns the number of writes, so events are only logged when something changed.
     """

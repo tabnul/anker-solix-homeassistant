@@ -17,7 +17,8 @@ More detail:
 - **Quick Charge / Quick Discharge**: fixed power per battery.
 - **Standby / Manual**: batteries idle, or hands off.
 - **1–3 batteries**: set in the app config; nothing is hardcoded.
-- **Lead battery with SOC hysteresis**: the highest SOC leads discharge, the lowest leads charge. The lead fills up to its smart power limit before the next battery helps.
+- **Lead battery with SOC hysteresis**: the highest SOC leads discharge, the lowest leads charge. The lead runs alone at low load.
+- **Load sharing without on/off switching**: above a set load the next battery joins and they share the load. It leaves again only at a clearly lower load.
 - **Gielz start/balance/stop branches**: a 0.75 factor on start and 1.00 while running.
 - **Configurable control interval** (seconds), to match your P1 meter.
 - **P1 failsafe**: the batteries stop when the P1 meter has been unavailable longer than a configurable number of minutes.
@@ -86,10 +87,10 @@ The automation is replaced by the pyscript app. To migrate:
 
 - **Smart Matching no longer stops its own run.** In the old automation the charge stop branch could cancel a running discharge, and the other way round. Stop and balance now look at the direction that is actually running.
 - **Stop when no battery has room left.** Discharging stops when all batteries are at the minimum SOC, and charging stops when all are at the maximum SOC. The Anker also stops by itself at its own limit, but the old automation kept the discharge target set. Each battery now uses the stricter of the helper and the device limit (`number.*_discharge_limit` / `*_charging_limit`), so a battery the device has cut off is no longer kept as lead.
-- **Load sharing is a waterfall over any number of batteries.** The lead runs up to its smart power limit; then the next battery (by SOC) takes the rest. This replaces the "above smart power 2, both run" threshold.
+- **Load sharing works for any number of batteries.** The next battery (by SOC) joins above one load and leaves below a lower one; the running batteries divide the load by smart power. This replaces the "above smart power 2, both run" threshold.
 - **The lead is updated the same way for charge and discharge.**
 - **Fixed modes are enforced.** Standby and Quick modes are checked every cycle. If a value was changed outside the control, it is put back.
-- **Target clamp.** Targets never exceed the `max` attribute of the device's target number, so an out-of-range setting is not rewritten every cycle.
+- **Target clamp.** Targets never exceed the `max` attribute of the device's target number, so an out-of-range setting is not rewritten every cycle. Since Anker integration 1.6.0 that `max` is a fixed 99999, so the power helpers are the real limit.
 
 ---
 
@@ -184,10 +185,12 @@ Every cycle the app reads P1, the batteries and the settings. It decides the tar
 | `anker_setting_min_soc` | 10 % |
 | `anker_setting_max_soc` | 100 % |
 | `anker_setting_soc_hysteresis` | 10 % |
+| `anker_setting_share_at` | 80 % |
+| `anker_setting_share_until` | 50 % |
 | `anker_setting_smart_*_power_N` | device max W |
 | `anker_setting_quick_*_power_N` | device max W |
 
-> **Device max:** the `max` attribute of `number.anker_solix_N_target_grid_power` (Developer Tools → States) is the limit the device accepts. It may differ from the spec sheet.
+> **Device max:** use the maximum charge and discharge power from the specifications of your battery. Since Anker integration 1.6.0, the `max` attribute of `number.anker_solix_N_target_grid_power` is a fixed 99999 and no longer shows the limit of the device, so the control does not correct a value that is too high.
 
 ---
 
@@ -209,6 +212,8 @@ Every cycle the app reads P1, the batteries and the settings. It decides the tar
 | `input_number.anker_setting_min_soc` | % | 0–100 | A battery doesn't discharge at or below this |
 | `input_number.anker_setting_max_soc` | % | 0–100 | A battery doesn't charge at or above this |
 | `input_number.anker_setting_soc_hysteresis` | % | 0–30 | SOC difference needed to switch lead |
+| `input_number.anker_setting_share_at` | % | 50–100 | The next battery joins when the need is above this share of the smart power already running |
+| `input_number.anker_setting_share_until` | % | 0–100 | The extra battery leaves when the need is at or below this share of the smart power that remains. Keep it well below `share_at`. |
 | `input_number.anker_setting_smart_discharge_power_N` | W | 0–3450 | Max discharge per battery in the smart modes |
 | `input_number.anker_setting_smart_charge_power_N` | W | 0–3450 | Max charge per battery in the smart modes |
 | `input_number.anker_setting_quick_discharge_power_N` | W | 0–3450 | Discharge power per battery in Quick Discharge |

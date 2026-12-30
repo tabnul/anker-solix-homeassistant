@@ -33,7 +33,7 @@ The control knows nothing about prices or plans.
 
 A **mode change** acts immediately and doesn't wait for the interval. When a smart mode is entered, the batteries first stop; from the next cycle on they start cleanly from the current grid reading.
 
-Targets never exceed the device's `max` (the attribute on `number.*_target_grid_power`).
+Targets never exceed the `max` attribute of `number.*_target_grid_power`. Since Anker integration 1.6.0 that is a fixed 99999, so in practice only the quick and smart power helpers limit the target. Set them to values the battery can handle.
 
 ## 3. Smart logic (after Gielz)
 
@@ -67,7 +67,24 @@ Each battery uses the stricter of two limits: the helper, or the device's own li
 
 - **Discharge:** the battery with the highest SOC leads. **Charge:** the lowest SOC leads.
 - The lead changes only when another battery is at least *hysteresis* % better. If the lead has no room, or is unavailable, the best battery takes over at once.
-- **Waterfall:** the lead takes the need up to its smart power limit, then the next battery by SOC takes the rest, and so on. Batteries that aren't needed get 0 W in the same direction.
+- **Low load:** the lead runs alone. Batteries that aren't needed get 0 W in the same direction.
+- **Joining:** the next battery (by SOC) joins when the need is above *share at* % of the smart power of the batteries already running.
+- **Leaving:** the last battery leaves when the need is at or below *share until* % of the smart power of the batteries that remain.
+- **Sharing:** the batteries that run divide the need in proportion to their smart power. They do not fill up one by one.
+
+Example with 2000 W smart power each, share at 80 % and share until 50 %:
+
+| Need | Battery 1 | Battery 2 |
+|---|---|---|
+| rises to 1500 W | 1500 W | 0 W |
+| rises to 1700 W (above 1600 W) | 850 W | 850 W |
+| drops to 1100 W | 550 W | 550 W |
+| drops to 900 W (below 1000 W) | 900 W | 0 W |
+
+The gap between the two points keeps the second battery from switching on and off when the house load moves around the limit of one battery. If *share until* is set higher than *share at*, *share at* is used for both and there is no gap.
+
+The split follows power, not energy. A battery with less capacity for the same smart power therefore empties sooner; lower its smart power to give it a smaller share.
+
 - The leads are stored in `input_select.anker_discharge_lead` and `anker_charge_lead`.
 
 ## 5. Safety and robustness
@@ -86,11 +103,11 @@ Each battery uses the stricter of two limits: the helper, or the device's own li
 
 A battery counts as unavailable when its SOC, charging power, discharging power or target number is unavailable, or its `grid_flow` select is.
 
-**Write only on change:** before every write, the control compares with the current state. In a stable situation, nothing is written to Modbus.
+**Write only on change:** before every write, the control compares with the current state. In a stable situation, nothing is written to Modbus. A battery that is at 0 W and must stay there gets no write at all, because direction has no meaning at 0 W (the integration always shows it as `charge`).
 
-Two exceptions:
+Special cases:
 
-- **First write after a start:** after a restart, the Anker integration shows charge/0 whatever the battery is actually doing. So the first write per battery after a start, or after the battery was unavailable, writes everything.
+- **First write after a start:** after a restart, Home Assistant may not show the battery's real setpoint yet. So the first write per battery after a start, or after the battery was unavailable, writes everything.
 - **Direction change:** when the integration's `grid_flow` changes, it immediately resends the old wattage with the new direction. So on a direction change, the control first sets the target to 0, then `grid_flow`, then the new target. This way a discharge of 500 W never briefly turns into a 500 W charge. Every write waits until the integration has finished, so its own rewrite cannot overtake the next step.
 - **Self-heal:** if a battery runs against its command, everything is written again. That means more power than the idle band while the target is 0, or power in the opposite direction.
 
