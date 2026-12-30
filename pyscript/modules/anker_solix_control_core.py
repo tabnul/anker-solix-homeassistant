@@ -69,18 +69,32 @@ def pick_lead(batteries, current, discharge, hysteresis):
 
 
 @pyscript_compile  # noqa: F821
-def split(batteries, lead, needed, cap_key, discharge):
-    """Fill the lead up to its cap, then the next battery, and so on.
+def split(batteries, lead, needed, cap_key, flow, share_at, share_until):
+    """Choose how many batteries run and divide the need over them.
 
     batteries: the eligible batteries (room left in this direction).
-    Order after the lead: highest SOC first for discharge, lowest for charge.
-    Returns {id: watt}.
+    A battery joins when the need is above `share_at` % of the cap of those already
+    running, and leaves when the need is at or below `share_until` % of the cap of
+    those that remain. In between nothing changes, so a load around the limit of one
+    battery does not switch the next one on and off.
+    The running batteries share the need in proportion to their caps.
+    Order: lead, then the ones already running, then by SOC (highest first for
+    discharge, lowest for charge). Returns {id: watt}.
     """
-    sign = -1 if discharge else 1
-    order = sorted(batteries, key=lambda b: (b["id"] != lead, sign * b["soc"]))
-    out, rest = {}, int(needed)
-    for b in order:
-        w = min(rest, int(b[cap_key]))
+    sign = -1 if flow == "discharge" else 1
+    running = [b["id"] for b in batteries if b["flow"] == flow and b["target"] > 0]
+    order = sorted(batteries, key=lambda b: (b["id"] != lead, b["id"] not in running, sign * b["soc"]))
+    caps = [int(b[cap_key]) for b in order]
+    share_until = min(share_until, share_at)
+    n = max(len(running), 1)
+    while n < len(order) and needed > sum(caps[:n]) * share_at / 100:
+        n += 1
+    while n > 1 and needed <= sum(caps[:n - 1]) * share_until / 100:
+        n -= 1
+    out, rest = {b["id"]: 0 for b in order}, int(needed)
+    for i, b in enumerate(order[:n]):
+        left = sum(caps[i:n])  # the last one gets the rounding remainder
+        w = min(rest * caps[i] // left, caps[i]) if left else 0
         out[b["id"]] = w
         rest -= w
     return out
@@ -99,7 +113,7 @@ def _needed(inp, avail, discharge, factor):
 
 @pyscript_compile  # noqa: F821
 def _run(inp, avail, discharge, factor, branch):
-    """Targets for one direction: lead first, the rest of the available ones at 0."""
+    """Targets for one direction: the running batteries share the need, the others get 0."""
     s = inp["settings"]
     if discharge:
         eligible = [b for b in avail if b["soc"] > soc_min(b, s["min_soc"])]
@@ -108,7 +122,8 @@ def _run(inp, avail, discharge, factor, branch):
         eligible = [b for b in avail if b["soc"] < soc_max(b, s["max_soc"])]
         lead_key, cap, flow = "charge_lead", "smart_charge", "charge"
     lead = pick_lead(eligible, inp[lead_key], discharge, s["hysteresis"])
-    watt = split(eligible, lead, _needed(inp, avail, discharge, factor), cap, discharge)
+    watt = split(eligible, lead, _needed(inp, avail, discharge, factor), cap, flow,
+                 s["share_at"], s["share_until"])
     targets = {b["id"]: (flow, _clamp(b, watt.get(b["id"], 0))) for b in avail}
     return {"branch": branch, "targets": targets, lead_key: lead}
 
@@ -125,6 +140,7 @@ def decide(inp):
       discharge_lead, charge_lead: current lead ids
       settings:      start_discharging_at, start_charging_at, discharge_buffer,
                      charge_buffer, min_soc, max_soc, hysteresis,
+                     share_at, share_until,
                      start_factor, balance_factor, idle_band
       batteries:     list of {id, available, soc, charging, discharging,
                      flow, target, target_max, quick_charge, quick_discharge,

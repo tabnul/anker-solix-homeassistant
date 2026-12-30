@@ -12,6 +12,7 @@ _spec.loader.exec_module(core)
 
 SETTINGS = {"start_discharging_at": 100, "start_charging_at": -300, "discharge_buffer": 5,
             "charge_buffer": 50, "min_soc": 10, "max_soc": 100, "hysteresis": 10,
+            "share_at": 80, "share_until": 50,
             "start_factor": 0.75, "balance_factor": 1.0, "idle_band": 30}
 
 
@@ -54,9 +55,9 @@ class Discharge(unittest.TestCase):
         self.assertEqual(r["branch"], "discharge: start")
         self.assertEqual(r["targets"], {"1": ("discharge", 750), "2": ("discharge", 0)})
 
-    def test_lead_fills_to_cap_then_next(self):
+    def test_high_load_is_shared(self):
         r = core.decide(inp([bat("1", soc=60), bat("2", soc=55)], p1=3005))
-        self.assertEqual(r["targets"], {"1": ("discharge", 2000), "2": ("discharge", 250)})
+        self.assertEqual(r["targets"], {"1": ("discharge", 1125), "2": ("discharge", 1125)})
 
     def test_lead_switches_with_hysteresis(self):
         r = core.decide(inp([bat("1", soc=40), bat("2", soc=50)], p1=1005))
@@ -125,7 +126,51 @@ class Charge(unittest.TestCase):
     def test_three_batteries(self):
         b = [bat("1", soc=30), bat("2", soc=20), bat("3", soc=25)]
         r = core.decide(inp(b, mode="Smart Charge Only", p1=-6050, cl="2"))
-        self.assertEqual(r["targets"], {"2": ("charge", 2000), "3": ("charge", 2000), "1": ("charge", 500)})
+        self.assertEqual(r["targets"], {"2": ("charge", 1500), "3": ("charge", 1500), "1": ("charge", 1500)})
+
+
+class Sharing(unittest.TestCase):
+    """Smart power 2000 W each: join above 1600 W, leave at or below 1000 W."""
+
+    def follow(self, loads, caps=(2000, 2000), mode="Smart Discharge Only"):
+        """Run cycles on a list of house loads; returns the targets after each cycle."""
+        sign, flow = (1, "discharge") if mode == "Smart Discharge Only" else (-1, "charge")
+        buffer = SETTINGS["discharge_buffer" if sign == 1 else "charge_buffer"]
+        watts, out = [100, 0], []  # the lead already runs at a low load
+        for load in loads:
+            b = [bat(str(i + 1), flow=flow, target=w, cap=c, **{flow[:-1] + "ing": w})
+                 for i, (w, c) in enumerate(zip(watts, caps))]
+            res = core.decide(inp(b, mode=mode, p1=sign * (load + buffer - sum(watts))))
+            if res["targets"]:
+                watts = [res["targets"][k][1] for k in ("1", "2")]
+            self.assertEqual(sum(watts), load)
+            out.append(tuple(watts))
+        return out
+
+    def test_no_switching_around_the_limit_of_one_battery(self):
+        out = self.follow([1500, 2050, 1950, 2100, 1900, 1550, 2050])
+        self.assertEqual(out[0], (1500, 0))
+        self.assertTrue(all(w2 > 0 for _, w2 in out[1:]))
+
+    def test_no_switching_around_the_join_point(self):
+        out = self.follow([1590, 1610, 1590, 1610, 1100])
+        self.assertEqual([w2 > 0 for _, w2 in out], [False, True, True, True, True])
+
+    def test_leaves_at_low_load_and_stays_out(self):
+        self.assertEqual(self.follow([1700, 1001, 1000, 1500]),
+                         [(850, 850), (500, 501), (1000, 0), (1500, 0)])
+
+    def test_charge_is_the_same(self):
+        self.assertEqual(self.follow([1500, 1700, 1500, 900], mode="Smart Charge Only"),
+                         [(1500, 0), (850, 850), (750, 750), (900, 0)])
+
+    def test_proportional_to_smart_power(self):
+        self.assertEqual(self.follow([2700, 3000], caps=(2000, 1000)), [(1800, 900), (2000, 1000)])
+
+    def test_leave_point_above_join_point_is_capped(self):
+        b = [dict(bat(i), smart_discharge=2000) for i in ("1", "2")]
+        self.assertEqual(core.split(b, "1", 1700, "smart_discharge", "discharge", 80, 100),
+                         {"1": 850, "2": 850})
 
 
 class Safety(unittest.TestCase):

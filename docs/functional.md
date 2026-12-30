@@ -67,7 +67,24 @@ Each battery uses the stricter of two limits: the helper, or the device's own li
 
 - **Discharge:** the battery with the highest SOC leads. **Charge:** the lowest SOC leads.
 - The lead changes only when another battery is at least *hysteresis* % better. If the lead has no room, or is unavailable, the best battery takes over at once.
-- **Waterfall:** the lead takes the need up to its smart power limit, then the next battery by SOC takes the rest, and so on. Batteries that aren't needed get 0 W in the same direction.
+- **Low load:** the lead runs alone. Batteries that aren't needed get 0 W in the same direction.
+- **Joining:** the next battery (by SOC) joins when the need is above *share at* % of the smart power of the batteries already running.
+- **Leaving:** the last battery leaves when the need is at or below *share until* % of the smart power of the batteries that remain.
+- **Sharing:** the batteries that run divide the need in proportion to their smart power. They do not fill up one by one.
+
+Example with 2000 W smart power each, share at 80 % and share until 50 %:
+
+| Need | Battery 1 | Battery 2 |
+|---|---|---|
+| rises to 1500 W | 1500 W | 0 W |
+| rises to 1700 W (above 1600 W) | 850 W | 850 W |
+| drops to 1100 W | 550 W | 550 W |
+| drops to 900 W (below 1000 W) | 900 W | 0 W |
+
+The gap between the two points keeps the second battery from switching on and off when the house load moves around the limit of one battery. If *share until* is set higher than *share at*, *share at* is used for both and there is no gap.
+
+The split follows power, not energy. A battery with less capacity for the same smart power therefore empties sooner; lower its smart power to give it a smaller share.
+
 - The leads are stored in `input_select.anker_discharge_lead` and `anker_charge_lead`.
 
 ## 5. Safety and robustness

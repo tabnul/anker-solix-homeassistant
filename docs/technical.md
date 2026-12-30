@@ -56,7 +56,7 @@ The split follows the battery planner (battery-control-package):
 | `p1` | float or None | Grid W (+ import); None when unavailable |
 | `p1_lost` | bool | P1 has been unavailable longer than the timeout |
 | `discharge_lead`, `charge_lead` | str | Current lead ids |
-| `settings` | dict | `start_discharging_at, start_charging_at, discharge_buffer, charge_buffer, min_soc, max_soc, hysteresis, start_factor, balance_factor, idle_band` |
+| `settings` | dict | `start_discharging_at, start_charging_at, discharge_buffer, charge_buffer, min_soc, max_soc, hysteresis, share_at, share_until, start_factor, balance_factor, idle_band` |
 | `batteries` | list | Per battery: `id, available, soc, charging, discharging, flow, target, target_max, quick_charge, quick_discharge, smart_charge, smart_discharge` |
 
 Output:
@@ -70,7 +70,7 @@ Output:
 | `phase(batteries, band)` | Charging / Discharging / Standby from actual power |
 | `soc_min(b, setting)`, `soc_max(b, setting)` | Effective SOC limits: the stricter of the helper and the optional `device_min_soc` / `device_max_soc` |
 | `pick_lead(eligible, current, discharge, hysteresis)` | Lead with hysteresis; replaces a lead that is not eligible |
-| `split(eligible, lead, needed, cap_key, discharge)` | Waterfall: lead first, then by SOC |
+| `split(eligible, lead, needed, cap_key, flow, share_at, share_until)` | Chooses how many batteries run (join / leave points in %) and divides the need by cap. Keeps no state: the batteries with `flow` in this direction and target > 0 count as running. |
 | `totals(batteries, min_soc, max_soc, efficiency)` | Aggregates over the available batteries; None when there are none |
 | `duration(kwh, watt)` | "Xh Ym" |
 | `write_steps(cur_flow, cur_target, flow, watt, force)` | Ordered `("target", w)` / `("flow", f)` writes. On a direction change the target goes to 0 first, because the integration resends the old wattage with the new sign when `grid_flow` changes. A battery at target 0 that must stay at 0 gets no writes, also when the direction differs. `force` ignores the current state and writes everything. |
@@ -80,7 +80,7 @@ Output:
 
 1. Stop and balance are direction-aware, using `flow` plus target > 0. The old version could stop its own run in Smart Matching.
 2. There is a stop when no battery has room in the running direction.
-3. A generic waterfall replaces the two-battery "≤ smart power 2" threshold.
+3. Load sharing with separate join and leave points, for any number of batteries, replaces the two-battery "≤ smart power 2" threshold. (Until 2026-12-30 this was a waterfall: the next battery got only the remainder, and switched on and off when the load was around the limit of the lead.)
 4. Lead persistence is the same for both directions.
 5. Targets are clamped to the number's `max`. Since integration 1.6.0 this no longer limits anything in practice (see §4, Integration behaviour).
 
@@ -137,7 +137,7 @@ Under `pyscript: apps: anker_solix_control:` in the package. HA merges packages 
 | `start_factor`, `balance_factor` | 0.75 / 1.0 |
 | `idle_band_w` | 30 |
 | `indication_efficiency` | 0.95 |
-| `settings.*` | Helper entities: `start_discharging_at, start_charging_at, discharge_buffer, charge_buffer, min_soc, max_soc, hysteresis` |
+| `settings.*` | Helper entities: `start_discharging_at, start_charging_at, discharge_buffer, charge_buffer, min_soc, max_soc, hysteresis, share_at, share_until` |
 | `batteries[]` | `id, soc, capacity, charging, discharging, flow, target, quick_charge, quick_discharge, smart_charge, smart_discharge, power_sensor`. Optional: `device_min_soc`, `device_max_soc`, the device's own SOC limits. The core uses the stricter of these and the helper (`soc_min` / `soc_max`). |
 | `sensors.*` | Output entity IDs: `status, charging_mode, total_power, total_charging_power, total_discharging_power, total_energy, total_capacity, total_soc, available_energy, required_energy, remaining_discharge_time, remaining_charge_time` |
 
@@ -153,6 +153,7 @@ python -m unittest discover tests
 - the fixed modes and the clamp;
 - start, balance and stop per direction;
 - lead hysteresis;
+- load sharing: join, leave, and no switching around the limit of one battery;
 - the Smart Matching self-stop regression;
 - min/max SOC stops;
 - an unavailable battery;
